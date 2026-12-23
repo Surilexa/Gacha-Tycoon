@@ -1,0 +1,207 @@
+-- Loads, holds and saves player data. A lock stops two servers from writing the same player at once.
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
+
+local LOCK_TIMEOUT = 300
+local SERVER_ID = HttpService:GenerateGUID(false)
+
+local Profiles = {}
+local profiles = {}
+local releasing = 0
+
+local storeOk, store = pcall(function()
+	return DataStoreService:GetDataStore("PlayerData_v1")
+end)
+
+function Profiles.newData()
+	return {
+		cash = GameConfig.StartingCash,
+		level = 1,
+		xp = 0,
+		zone = 1,
+		best = 1, -- the furthest zone ever, which opens gacha tiers
+		slots = 1,
+		magnet = 0,
+		tickets = 0,
+		dust = 0,
+		essence = 0, -- from summoning, for evolving companions
+		usedTickets = false, -- true once paid rolls may have fed this player's items
+		companions = { [GameConfig.StarterCompanion] = { level = 1, dupes = 0 } },
+		equipped = { GameConfig.StarterCompanion },
+		gear = {}, -- [gear id] = copies owned, worn or not
+		here = 1, -- the zone to come back to
+		rebirths = 0,
+		coins = 0, -- from rebirths
+		perks = {}, -- [perk id] = level
+		picked = "", -- the companion chosen on the selector banner
+		pity = { Legendary = 0, Ultimate = 0 }, -- selector rolls since the last picked companion of that rarity
+		helper = false, -- a hero borrowed from a friend: { id, level, dupes, gear, name of the friend }
+		artifacts = { owned = {}, worn = {}, look = {}, show = true }, -- owned is { [id] = true }, the others { [slot] = id }
+		aura = 0,
+		profile = { heroes = {}, lend = "", title = "" }, -- what others see: heroes to show, the one to lend, an achievement id
+		achievements = {}, -- [achievement id] = true
+		stats = { kills = 0, bosses = 0, rolls = 0, borrowed = 0 }, -- counted for achievements
+		settings = { autoUltimate = true },
+		receipts = {},
+	}
+end
+
+local function fillMissing(data)
+	for key, value in Profiles.newData() do
+		if data[key] == nil then
+			data[key] = value
+		end
+	end
+	data.aura = 0 -- blessings from the rest of the group, set while they play together
+	data.best = math.max(data.best, data.zone)
+	-- A team member that no longer exists would stop every fight.
+	for index = #data.equipped, 1, -1 do
+		local id = data.equipped[index]
+		if not data.companions[id] and not (data.helper and id == data.helper.id .. "*") then
+			table.remove(data.equipped, index)
+		end
+	end
+	return data
+end
+
+local function keyFor(userId)
+	return "player_" .. userId
+end
+
+-- Returns "ok" and the data, "locked" when another server still owns it, or "error".
+local function tryLoad(userId)
+	local loaded
+	local ok, err = pcall(function()
+		store:UpdateAsync(keyFor(userId), function(saved)
+			loaded = nil
+			saved = saved or {}
+			local lock = saved.lock
+			if lock and lock.server ~= SERVER_ID and os.time() - lock.time < LOCK_TIMEOUT then
+				return nil
+			end
+			loaded = fillMissing(saved.data or {})
+			return { data = loaded, lock = { server = SERVER_ID, time = os.time() } }
+		end)
+	end)
+	if not ok then
+		warn("Loading player data failed:", err)
+		return "error"
+	end
+	return if loaded then "ok" else "locked", loaded
+end
+
+function Profiles.save(profile, release)
+	if not profile.persistent then
+		return false
+	end
+	local written = false
+	local ok, err = pcall(function()
+		store:UpdateAsync(keyFor(profile.userId), function(saved)
+			written = false
+			if saved and saved.lock and saved.lock.server ~= SERVER_ID then
+				return nil
+			end
+			written = true
+			return {
+				data = profile.data,
+				lock = if release then nil else { server = SERVER_ID, time = os.time() },
+			}
+		end)
+	end)
+	if not ok then
+		warn("Saving player data failed:", err)
+	end
+	return ok and written
+end
+
+function Profiles.load(player)
+	local status, data = "error", nil
+	if storeOk then
+		for attempt = 1, 6 do
+			status, data = tryLoad(player.UserId)
+			if status == "ok" or player.Parent == nil or (status == "error" and RunService:IsStudio()) then
+				break
+			end
+			task.wait(attempt * 2)
+		end
+	end
+
+	local profile
+	if status == "ok" then
+		profile = { userId = player.UserId, data = data, persistent = true }
+	elseif RunService:IsStudio() then
+		warn("Saving is off for this test. Publish the place and turn on Studio access to API services to use it.")
+		profile = { userId = player.UserId, data = Profiles.newData(), persistent = false }
+	else
+		-- Never play on blank data: saving it later would wipe the real progress.
+		player:Kick("Your progress could not be loaded. Please rejoin in a few minutes.")
+		return nil
+	end
+
+	if player.Parent == nil then
+		Profiles.save(profile, true)
+		return nil
+	end
+	-- These two last for the session and are never saved.
+	profile.revision = 0
+	profile.infiniteCash = false
+	profiles[player] = profile
+	return profile
+end
+
+function Profiles.get(player)
+	return profiles[player]
+end
+
+-- Someone's data for looking at only: live while they play in this server, otherwise their last save. Nil without one.
+function Profiles.peek(userId)
+	for player, profile in profiles do
+		if player.UserId == userId then
+			return profile.data
+		end
+	end
+	if not storeOk then
+		return nil
+	end
+	local ok, saved = pcall(store.GetAsync, store, keyFor(userId))
+	return if ok and saved and saved.data then fillMissing(saved.data) else nil
+end
+
+function Profiles.release(player)
+	local profile = profiles[player]
+	if profile then
+		profiles[player] = nil
+		releasing += 1
+		if not Profiles.save(profile, true) and profile.persistent then
+			task.wait(2)
+			Profiles.save(profile, true)
+		end
+		releasing -= 1
+	end
+end
+
+function Profiles.start()
+	task.spawn(function()
+		while true do
+			task.wait(90)
+			for _, profile in table.clone(profiles) do
+				task.spawn(Profiles.save, profile, false)
+			end
+		end
+	end)
+
+	game:BindToClose(function()
+		for _, player in Players:GetPlayers() do
+			task.spawn(Profiles.release, player)
+		end
+		while releasing > 0 do
+			task.wait()
+		end
+	end)
+end
+
+return Profiles

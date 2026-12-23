@@ -1,0 +1,10 @@
+{
+  "name": "GachaGrind",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Shared": { "$path": "src/shared" }, "Effects": { "$path": "assets/Effects.rbxm" }, "Creatures": { "$path": "assets/Creatures.rbxm" }, "Art": { "$path": "assets/Art.rbxm" } },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": { "StarterPlayerScripts": { "Client": { "$path": "src/client" } } },
+    "Lighting": { "$properties": { "ClockTime": 14, "Brightness": 2 } }
+  }
+}
