@@ -8,8 +8,65 @@ local Achievements = {}
 -- How much dust one gives, by its rarity.
 Achievements.Dust = { Common = 20, Uncommon = 60, Rare = 150, Epic = 500, Legendary = 1500, Ultimate = 4000 }
 
+-- The menus whose opening is noted, and the actions that are counted by name (in stats.menus and stats.did).
+Achievements.Menus = { "Companions", "Gacha", "Forge", "Upgrades", "Shop", "Pets", "Profile", "Artifacts", "Zones", "Rebirth", "Group", "Rewards" }
+Achievements.Counted = { buyPerk = true, ultimate = true, wearAccessory = true, showcase = true, title = true, recycle = true, recycleAll = true, pickHero = true, buyWithDust = true }
+
 -- What each kind counts in a player's data.
 local COUNTS = {}
+
+local function stat(name)
+	return function(data)
+		return data.stats[name] or 0
+	end
+end
+for _, name in { "combined", "upgraded", "gearRolls", "group", "returned", "chests" } do
+	COUNTS[name] = stat(name)
+end
+for name in Achievements.Counted do
+	-- "ultimate" is already the number of Ultimate heroes.
+	COUNTS[if name == "ultimate" then "ultimatesUsed" else name] = function(data)
+		return data.stats.did and data.stats.did[name] or 0
+	end
+end
+function COUNTS.recycled(data)
+	return COUNTS.recycle(data) + COUNTS.recycleAll(data)
+end
+function COUNTS.menus(data)
+	local count = 0
+	for _, menu in Achievements.Menus do
+		count += if data.stats.menus and data.stats.menus[menu] then 1 else 0
+	end
+	return count
+end
+function COUNTS.logins(data)
+	return if data.login then data.login.claimed else 0
+end
+function COUNTS.slots(data)
+	return data.slots
+end
+function COUNTS.magnet(data)
+	return data.magnet
+end
+-- The most equipment that one hero wears.
+function COUNTS.geared(data)
+	local most = 0
+	for _, owned in data.companions do
+		local pieces = 0
+		for _ in owned.gear or {} do
+			pieces += 1
+		end
+		most = math.max(most, pieces)
+	end
+	return most
+end
+function COUNTS.stars(data)
+	local most = 0
+	for _, owned in data.companions do
+		most = math.max(most, Formulas.stars(owned.dupes))
+	end
+	return most
+end
 
 function COUNTS.kills(data)
 	return data.stats.kills
@@ -77,6 +134,13 @@ function COUNTS.artifacts(data)
 	end
 	return count
 end
+function COUNTS.accessories(data)
+	local count = 0
+	for _ in data.accessories.owned do
+		count += 1
+	end
+	return count
+end
 function COUNTS.dressed(data)
 	local count = 0
 	for _ in data.artifacts.worn do
@@ -92,6 +156,34 @@ for _, companion in GameConfig.Companions do
 end
 Achievements.List = {}
 for _, entry in {
+	{ "rolls1", "First Summon", "Open your first card", "rolls", 1, "Common" },
+	{ "gearRolls1", "Treasure Seeker", "Summon a piece of equipment", "gearRolls", 1, "Common" },
+	{ "pickHero1", "Eyes on the Prize", "Pick a hero to aim for in the gacha", "pickHero", 1, "Common" },
+	{ "slots2", "Dynamic Duo", "Unlock a second companion slot", "slots", 2, "Common" },
+	{ "slots4", "Squad Complete", "Unlock all 4 companion slots", "slots", #GameConfig.Slots, "Rare" },
+	{ "geared1", "Armed and Ready", "Put equipment on a hero", "geared", 1, "Common" },
+	{ "gearedAll", "Dressed for War", "Have a hero wear something in all 6 slots", "geared", #GameConfig.GearSlots, "Rare" },
+	{ "combined1", "Apprentice Smith", "Combine spares in the Forge", "combined", 1, "Common" },
+	{ "upgraded1", "Lucky Hammer", "Win an upgrade in the Forge", "upgraded", 1, "Uncommon" },
+	{ "upgraded25", "Master Smith", "Win 25 upgrades in the Forge", "upgraded", 25, "Epic" },
+	{ "recycled1", "Nothing Wasted", "Recycle spares into dust", "recycled", 1, "Common" },
+	{ "dustBuy1", "Exact Change", "Buy an item with dust", "buyWithDust", 1, "Uncommon" },
+	{ "group2", "Better Together", "Join up in a group", "group", 2, "Uncommon" },
+	{ "group4", "Full Party", "Fill a group with 4 players", "group", GameConfig.Group.Size, "Rare" },
+	{ "menus5", "Curious", "Open 5 different menus", "menus", 5, "Common" },
+	{ "menusAll", "Grand Tour", "Open every menu in the game", "menus", #Achievements.Menus, "Rare" },
+	{ "magnet1", "Clean Sweep", "Get the vac pet", "magnet", 1, "Uncommon" },
+	{ "returned1", "Nostalgia", "Travel back to an older zone", "returned", 1, "Common" },
+	{ "ultimateUse1", "Center Stage", "Press the button of an ultimate yourself", "ultimatesUsed", 1, "Uncommon" },
+	{ "chests1", "X Marks the Spot", "Open a treasure chest", "chests", 1, "Uncommon" },
+	{ "chests25", "Treasure Hunter", "Open 25 treasure chests", "chests", 25, "Epic" },
+	{ "accessoryOn", "Mirror, Mirror", "Put on an accessory", "wearAccessory", 1, "Common" },
+	{ "showcase1", "Show Off", "Put a hero on your profile", "showcase", 1, "Common" },
+	{ "title1", "Introduce Yourself", "Wear a title", "title", 1, "Common" },
+	{ "perk1", "Investor", "Buy a rebirth upgrade", "buyPerk", 1, "Rare" },
+	{ "stars3", "Rising Star", "Bring a hero to 3 stars", "stars", 3, "Rare" },
+	{ "logins3", "Regular", "Claim 3 login rewards", "logins", 3, "Uncommon" },
+	{ "logins14", "Devoted", "Claim 14 login rewards", "logins", 14, "Legendary" },
 	{ "ultimate1", "Chosen by Fate", "Unlock your first Ultimate hero", "ultimate", 1, "Legendary" },
 	{ "ultimateAll", "Keeper of Myths", "Unlock every Ultimate hero", "ultimate", ultimates, "Ultimate" },
 	{ "legendary1", "Golden Touch", "Unlock your first Legendary hero", "legendary", 1, "Epic" },
@@ -125,6 +217,8 @@ for _, entry in {
 	{ "artifacts1", "Relic Finder", "Find an artifact", "artifacts", 1, "Uncommon" },
 	{ "artifactsAll", "Museum Keeper", "Find every artifact", "artifacts", #GameConfig.Artifacts, "Legendary" },
 	{ "dressed4", "Dressed to Impress", "Wear an artifact in every slot", "dressed", #GameConfig.ArtifactSlots, "Rare" },
+	{ "accessories1", "New Look", "Get an accessory", "accessories", 1, "Uncommon" },
+	{ "accessoriesAll", "Fashion Icon", "Get every accessory", "accessories", #GameConfig.Accessories, "Legendary" },
 	{ "borrowed1", "Friend in Need", "Borrow a hero from a friend", "borrowed", 1, "Common" },
 } do
 	local achievement = { Id = entry[1], Title = entry[2], Text = entry[3], Kind = entry[4], Need = entry[5], Rarity = entry[6] }

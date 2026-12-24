@@ -427,8 +427,9 @@ do
 	end
 	f:add("Weapon", "FurTie", 0.36, 0.4, 0.36, x, -0.3, 0, FUR_LIGHT, { 0, 45, 0 })
 	f:add("Weapon", "Point", 0.08, 0.3, 0.12, x, -3.2, -0.44, FANG_LIGHT, { 30, 0, 0 }, "neon")
+	Figure.turnWeapon(f)
 	calm(f, Figure.UPRIGHT, 12)
-	Moves.sweep(f)
+	Moves.spear(f)
 	table.insert(outriders, f:finish(7.1))
 end
 

@@ -12,7 +12,7 @@ const rgb = (c, a = 1) => `rgba(${c.map((v) => Math.round(v * 255)).join()},${a}
 const kids = (n) => (Array.isArray(n.children) ? n.children : []); // Lune writes an empty list as {}
 const kid = (n, c) => kids(n).find((k) => k.class === c);
 const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-const GUI = ["Frame", "TextLabel", "TextButton", "ImageLabel", "ScrollingFrame"];
+const GUI = ["CanvasGroup", "Frame", "TextLabel", "TextButton", "ImageLabel", "ScrollingFrame"];
 function draw(n, pw, ph, place) {
   if (!GUI.includes(n.class) || n.Visible === false) return "";
   const w = n.Size[0] * pw + n.Size[1], h = n.Size[2] * ph + n.Size[3];

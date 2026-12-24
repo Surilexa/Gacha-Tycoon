@@ -4,7 +4,7 @@
 local shared = require("./load")
 local C, F = shared.GameConfig, shared.Formulas
 local WALK = 1.5 -- seconds spent moving between mobs
-local RUNS = 15
+local RUNS = 11
 local CROWD = 0.5 -- share of an ability's extra enemies that are really there to be hit
 
 for tier, entry in C.Tiers do
@@ -17,15 +17,19 @@ for tier, entry in C.Tiers do
 	for _, star in C.Companions do
 		if F.canPick(star.Id, tier) then
 			local total = 0
-			for _, item in C.Companions do total += F.selectorChance(item, tier, star.Id) end
-			assert(math.abs(total - 100) < 1e-9 and F.selectorChance(star, tier, star.Id) > F.chance("companion", star, tier), star.Id)
+			for _, count in { 0, F.riseFrom(star.Rarity), C.Selector.Pity[star.Rarity] - 1 } do
+				total = 0
+				for _, item in C.Companions do total += F.selectorChance(item, tier, star.Id, count) end
+				assert(math.abs(total - 100) < 1e-9, star.Id)
+			end
+			assert( F.selectorChance(star, tier, star.Id) > F.chance("companion", star, tier), star.Id)
 		end
 	end
 	local least = F.chance("companion", F.getCompanion("l1"), tier)
 	print(string.format("tier %d from zone %d: Legendary %.2f%%, Ultimate %.2f%%, a picked Legendary %.2f%% instead of %.2f%%", tier, entry.Zone, entry.Odds.Legendary, entry.Odds.Ultimate, F.selectorChance(F.getCompanion("l1"), tier, "l1"), least))
 end
 -- The last zone must still be made of real numbers.
-for _, value in { F.zone(C.MaxZone).UnlockCost, F.mobHealth(F.zone(C.MaxZone).MaxLevel + 1) * C.Boss.Health, F.trainCost(C.Training.MaxLevel), F.xpToNext(C.MaxPlayerLevel), F.rebirthCoins(C.MaxZone) } do
+for _, value in { F.zone(C.MaxZone).UnlockCost, F.boss(C.MaxZone).health, F.trainCost(C.Training.MaxLevel), F.xpToNext(C.MaxPlayerLevel), F.rebirthCoins(C.MaxZone) } do
 	assert(value == value and value < C.MaxCash, "a number is too large for the game")
 end
 assert(F.zone(C.MaxZone).MaxLevel + 10 <= C.MaxPlayerLevel + 20)
@@ -37,6 +41,7 @@ local function dustPerRoll(tier)
 end
 for index, rarity in C.RarityOrder do
 	assert(C.Dust.Recycle[rarity] < C.Dust.Price[rarity] / 3)
+	assert((C.Dust.Duplicate[rarity] or 0) < C.Dust.Recycle[rarity] + 1)
 	local up, chance = C.RarityOrder[index + 1], C.Combine.Chance[rarity]
 	if chance then
 		assert(chance * C.Dust.Recycle[up] + (1 - chance) * C.Dust.Recycle[rarity] < C.Combine.Copies * C.Dust.Recycle[rarity], rarity)
@@ -55,7 +60,7 @@ for _, companion in C.Companions do
 end
 
 local function newPlayer()
-	local p = { cash = 0, level = 1, xp = 0, zone = 1, slots = 1, vac = 0, owned = { c1 = { level = 1, dupes = 0 } }, rolls = 0, gear = {}, equipped = {}, perks = {}, coins = 0, best = 1 }
+	local p = { cash = 0, level = 1, xp = 0, zone = 1, slots = 1, vac = 0, owned = { c1 = { level = 1, dupes = 0 } }, rolls = 0, gear = {}, equipped = {}, perks = {}, passes = {}, coins = 0, best = 1 }
 	p.companions = p.owned
 	return p
 end
@@ -79,7 +84,7 @@ local function play(p, stop)
 			local splash = F.ability(id, 1, level)
 			local extra = if splash then splash.Power * splash.Targets else 0
 			for index, ability in F.timed(id, level) do
-				if ability.Kind == "Cast" or ability.Kind == "Storm" then
+				if ability.Kind == "Cast" or ability.Kind == "Storm" or ability.Kind == "Prison" then
 					extra += F.fullPower(ability) / F.every(id, index, level) * (ability.Targets or 0)
 				end
 			end
@@ -87,7 +92,7 @@ local function play(p, stop)
 		end
 		return sum
 	end
-	local nextBoss = 0
+	local nextBoss, beaten = 0, 0
 	while not stop(p, t) do
 		local single, list = team()
 		local dps = spread(list)
@@ -106,14 +111,15 @@ local function play(p, stop)
 			local piece = F.pick("gear", F.tierFor(p.zone), math.random() * 100)
 			p.gear[piece] = (p.gear[piece] or 0) + 1
 		end
-		-- fight the zone boss whenever it is up and takes under two minutes
-		local bossLevel = F.zone(p.zone).MaxLevel + C.Boss.LevelsAboveZone
-		local bossTime = F.mobHealth(bossLevel) * C.Boss.Health / single
-		if t >= nextBoss and bossTime < 120 then
+		-- fight the zone boss whenever it is up and falls within the time limit
+		local boss = F.boss(p.zone, F.perk(p, "fortune"))
+		local bossLevel, bossTime = boss.level, boss.health / single
+		if t >= nextBoss and bossTime < C.Boss.TimeLimit then
 			t += bossTime
 			nextBoss = t + C.Boss.RespawnTime
 			marks["boss" .. p.zone] = marks["boss" .. p.zone] or t
-			p.cash += F.mobCash(bossLevel) * C.Boss.Cash * F.perk(p, "fortune")
+			beaten = p.zone
+			p.cash += boss.cash
 			p.xp += F.mobXp(bossLevel) * C.Boss.Xp * F.perk(p, "wisdom")
 			local piece = F.pick("gear", F.tierFor(p.zone), math.random() * 100)
 			p.gear[piece] = (p.gear[piece] or 0) + 1
@@ -121,6 +127,7 @@ local function play(p, stop)
 		while p.level < C.MaxPlayerLevel and p.xp >= F.xpToNext(p.level) do p.xp -= F.xpToNext(p.level); p.level += 1 end
 		local zone, slot = F.zone(p.zone + 1), C.Slots[p.slots + 1]
 		local vac = C.MagnetPet[p.vac + 1]
+		if vac and p.level < vac.Level then vac = nil end
 		local saving = false
 		-- save up for the cheapest unlock once it is within ten minutes of income, otherwise get stronger
 		local income = F.mobCash(best) * F.perk(p, "fortune") / (F.mobHealth(best) / dps + WALK)
@@ -143,7 +150,7 @@ local function play(p, stop)
 				for i = 1, math.min(p.slots, #list) do p.equipped[i] = list[i].id end
 				marks["ready" .. p.zone] = F.teamDps(p) / F.recommendedDps(p.zone)
 			end
-		elseif cost and (cost - p.cash) / income < 600 then
+		elseif cost and (cost - p.cash) / income < (if goal == "zone" and beaten < p.zone then 45 else 600) then
 			saving = true
 		end
 		if not saving then
@@ -207,7 +214,7 @@ for _, key in { "vac1", "slots2", "zone2", "slots3", "zone3", "zone4", "slots4",
 	else print(key, "never") end
 end
 
-print("team damage as a share of what is recommended, when each zone opens:")
+print("team damage as a share of what is recommended, when each zone opens, and seconds that one monster takes on the last ones:")
 for zone = 2, 25 do
 	local v = results["ready" .. zone] or {}
 	table.sort(v)

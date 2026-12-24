@@ -4,11 +4,13 @@ local Players = game:GetService("Players")
 
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 local Formulas = require(game:GetService("ReplicatedStorage").Shared.Formulas)
+local Achievements = require(game:GetService("ReplicatedStorage").Shared.Achievements)
 local Arenas = require(script.Parent.Arenas)
 local Battle = require(script.Parent.Battle)
 local Drops = require(script.Parent.Drops)
 local Friends = require(script.Parent.Friends)
 local Groups = require(script.Parent.Groups)
+local Shop = require(script.Parent.Shop)
 
 local Actions = {}
 
@@ -23,17 +25,18 @@ local function spend(profile, cost)
 	return true
 end
 
-Actions.onTopPrize = nil -- set by Main: function(player, item id), when someone wins a Legendary or an Ultimate
+Actions.onTopPrize = nil -- set by Main: function(player, item id), when someone wins a Legendary or better
 Actions.onInvite = nil -- set by Main: function(player invited, player who invited)
 
--- summoned is true for gacha rolls, which also give essence for evolving companions.
+-- summoned is true for gacha rolls, which also give essence for evolving companions, and dust for a second Legendary or
+-- Ultimate.
 local function give(data, banner, id, summoned)
 	if banner == "gear" then
-		data.gear[id] = (data.gear[id] or 0) + 1
-		return { id = id, new = data.gear[id] == 1 }
+		local new, star = Formulas.addGear(data, id)
+		return { id = id, new = new, star = star }
 	end
 	if summoned then
-		data.essence += GameConfig.Evolution.Essence[Formulas.getCompanion(id).Rarity]
+		data.essence += Formulas.essence(id)
 	end
 	local owned = data.companions[id]
 	if not owned then
@@ -43,12 +46,13 @@ local function give(data, banner, id, summoned)
 	local before = Formulas.stars(owned.dupes)
 	owned.dupes += 1
 	local after = Formulas.stars(owned.dupes)
-	return { id = id, new = false, star = if after > before then after else nil }
+	local dust = if summoned then GameConfig.Dust.Duplicate[Formulas.getCompanion(id).Rarity] else nil
+	data.dust += dust or 0
+	return { id = id, new = false, star = if after > before then after else nil, dust = dust }
 end
 
 local function announce(player, id)
-	local rarity = Formulas.getItem(id).Rarity
-	if (rarity == "Legendary" or rarity == "Ultimate") and Actions.onTopPrize then
+	if Formulas.rank(Formulas.getItem(id).Rarity) >= 5 and Actions.onTopPrize then
 		Actions.onTopPrize(player, id)
 	end
 end
@@ -57,6 +61,7 @@ local function rollMany(player, data, banner, count, tier)
 	local random = Random.new()
 	local results = {}
 	data.stats.rolls += count
+	data.stats.gearRolls += if banner == "gear" then count else 0
 	for _ = 1, count do
 		local id = Formulas.pick(banner, tier, random:NextNumber() * 100)
 		table.insert(results, give(data, banner, id, true))
@@ -86,33 +91,21 @@ end
 
 -- Chooses who the selector banner is for. The pity counts stay as they are.
 function Actions.pickHero(_, profile, id)
-	if not Formulas.canPick(id, Formulas.tierFor(profile.data.best)) then
+	if not Formulas.canPick(id, Formulas.tierFor(profile.data.best)) and not Formulas.canPickGolden(id, profile.data.golden) then
 		return false, "You cannot pick that companion yet."
 	end
 	profile.data.picked = id
 	return true
 end
 
--- Rolls the selector banner for the picked companion. count is 1 or 10.
-function Actions.rollSelector(player, profile, count)
-	local data = profile.data
-	if data.picked == "" then
-		return false, "Pick a companion first."
-	end
-	if count ~= 1 and count ~= 10 then
-		return false, "Pick 1 or 10 rolls."
-	end
-	local tier = Formulas.selectorTier(data)
-	if not spend(profile, Formulas.rollPrice(tier, data.zone, "selector") * count) then
-		return false, "Not enough cash."
-	end
+-- Rolls for the picked companion at one tier. Every roll counts towards the guarantee.
+local function rollPicked(player, data, tier, count)
 	local rarity = Formulas.getCompanion(data.picked).Rarity
 	data.stats.rolls += count
 	local random = Random.new()
 	local results = {}
 	for _ = 1, count do
-		local sure = data.pity[rarity] + 1 >= GameConfig.Selector.Pity[rarity]
-		local id = if sure then data.picked else Formulas.pick("companion", tier, random:NextNumber() * 100, data.picked)
+		local id = Formulas.pick("companion", tier, random:NextNumber() * 100, data.picked, data.pity[rarity])
 		data.pity[rarity] = if id == data.picked then 0 else data.pity[rarity] + 1
 		table.insert(results, give(data, "companion", id, true))
 		announce(player, id)
@@ -120,20 +113,65 @@ function Actions.rollSelector(player, profile, count)
 	return true, results
 end
 
-function Actions.rollTicket(player, profile, banner)
+-- Uses golden tickets, count = 1 or 10: free rolls for the picked companion at the best tier, whatever zone the player is in.
+function Actions.rollGolden(player, profile, count)
 	local data = profile.data
-	if not Formulas.isBanner(banner) then
+	if count ~= 1 and count ~= 10 then
+		return false, "Pick 1 or 10 rolls."
+	end
+	if data.picked == "" then
+		return false, "Pick a companion first."
+	end
+	if data.golden < count then
+		return false, if data.golden == 0 then "You have no golden tickets." else "You need " .. count .. " golden tickets."
+	end
+	data.golden -= count
+	return rollPicked(player, data, #GameConfig.Tiers, count)
+end
+
+-- Rolls the selector banner for the picked companion. argument is { count = 1 or 10, tier = a gacha tier the player has
+-- opened, or nil for the best this run has reached }.
+function Actions.rollSelector(player, profile, argument)
+	local data = profile.data
+	if type(argument) ~= "table" or (argument.tier ~= nil and not GameConfig.Tiers[argument.tier]) then
+		return false, "Unknown tier."
+	end
+	local count = argument.count
+	if data.picked == "" then
+		return false, "Pick a companion first."
+	end
+	if count ~= 1 and count ~= 10 then
+		return false, "Pick 1 or 10 rolls."
+	end
+	if not Formulas.canPick(data.picked, Formulas.tierFor(data.best)) then
+		return false, "Only golden tickets can roll for this hero before Zone " .. GameConfig.Tiers[Formulas.tierWith("Ultimate")].Zone .. "."
+	end
+	local tier = Formulas.selectorTier(data, argument.tier)
+	if not spend(profile, Formulas.rollPrice(tier, data.zone, "selector", data.picked) * count) then
+		return false, "Not enough cash."
+	end
+	return rollPicked(player, data, tier, count)
+end
+
+-- argument is { banner = "companion" or "gear", count = 1 or 10 }. Every roll takes one ticket.
+function Actions.rollTicket(player, profile, argument)
+	local data = profile.data
+	if type(argument) ~= "table" or not Formulas.isBanner(argument.banner) then
 		return false, "Unknown banner."
+	end
+	local banner, count = argument.banner, argument.count
+	if count ~= 1 and count ~= 10 then
+		return false, "Pick 1 or 10 rolls."
 	end
 	if not player:GetAttribute("PaidRollsAllowed") then
 		return false, "Ticket rolls are not available in your region."
 	end
-	if data.tickets < 1 then
-		return false, "You have no tickets."
+	if data.tickets < count then
+		return false, if data.tickets == 0 then "You have no tickets." else "You need " .. count .. " tickets."
 	end
-	data.tickets -= 1
+	data.tickets -= count
 	data.usedTickets = true
-	return rollMany(player, data, banner, 1, Formulas.tierFor(data.best))
+	return rollMany(player, data, banner, count, Formulas.tierFor(data.best))
 end
 
 local function checkItem(argument)
@@ -146,6 +184,9 @@ end
 
 local function takeSpares(data, banner, id, count)
 	if banner == "gear" then
+		-- Stars never go down again, so the copies stay counted.
+		data.gearFound = data.gearFound or {}
+		data.gearFound[id] = Formulas.gearCopies(data, id)
 		data.gear[id] -= count
 	else
 		data.companions[id].dupes -= count
@@ -169,15 +210,22 @@ function Actions.recycle(_, profile, argument)
 	return true, dust
 end
 
--- argument is { banner = "companion" or "gear", rarity = rarity name }. Recycles every spare of that rarity.
-function Actions.recycleRarity(_, profile, argument)
-	if type(argument) ~= "table" or not Formulas.isBanner(argument.banner) then
+-- Whether an item is among what the player picked in the filter: a rarity, and for equipment also a stat.
+local function wanted(argument, item)
+	return argument.rarities[item.Rarity] == true and (not item.Stat or type(argument.stats) ~= "table" or argument.stats[item.Stat] == true)
+end
+
+-- argument is { banner = "companion" or "gear", rarities = { [rarity name] = true }, stats = { [stat name] = true } or nil }.
+-- Recycles every spare of those.
+function Actions.recycleAll(_, profile, argument)
+	if type(argument) ~= "table" or not Formulas.isBanner(argument.banner) or type(argument.rarities) ~= "table" then
 		return false, "Unknown item."
 	end
 	local dust = 0
-	for id, count in Formulas.spares(argument.banner, profile.data) do
-		local rarity = Formulas.getItem(id).Rarity
-		if rarity == argument.rarity then
+	for id, count in Formulas.recyclable(argument.banner, profile.data) do
+		local item = Formulas.getItem(id)
+		local rarity = item.Rarity
+		if wanted(argument, item) and GameConfig.Dust.RecycleAll[rarity] then
 			takeSpares(profile.data, argument.banner, id, count)
 			dust += count * GameConfig.Dust.Recycle[rarity]
 		end
@@ -189,6 +237,72 @@ function Actions.recycleRarity(_, profile, argument)
 	return true, dust
 end
 
+-- Uses up one set of spares. Returns the prize on a win, or nil on a miss.
+local function combineOnce(player, data, banner, item, random)
+	takeSpares(data, banner, item.Id, GameConfig.Combine.Copies)
+	data.stats.combined += 1
+	if random:NextNumber() < GameConfig.Combine.Chance[item.Rarity] then
+		local prizes = Formulas.combineResults(banner, item.Id)
+		local id = prizes[math.min(#prizes, 1 + math.floor(random:NextNumber() * #prizes))]
+		announce(player, id)
+		data.stats.upgraded += 1
+		return give(data, banner, id)
+	end
+	-- The copy that comes back is not a new one, so it does not count towards a star.
+	if banner == "gear" then
+		data.gear[item.Id] += 1
+	else
+		data.companions[item.Id].dupes += 1
+	end
+	return nil
+end
+
+-- Roblox counts combining as a paid random item once Robux may have paid for what goes in.
+local function mayCombine(player, data)
+	return not data.usedTickets or player:GetAttribute("PaidRollsAllowed") == true
+end
+local NOT_HERE = "Combining is not available in your region. You can still recycle."
+
+-- argument is { banner = "companion" or "gear", rarities = { [rarity name] = true } }. Combines the spares of those rarities,
+-- the lowest first, until no set is left. Returns { tries, wins, best = up to ten of the best prizes }.
+function Actions.combineAll(player, profile, argument)
+	local data = profile.data
+	if type(argument) ~= "table" or not Formulas.isBanner(argument.banner) or type(argument.rarities) ~= "table" then
+		return false, "Unknown item."
+	end
+	if not mayCombine(player, data) then
+		return false, NOT_HERE
+	end
+	local banner, copies = argument.banner, GameConfig.Combine.Copies
+	local random, tries, prizes = Random.new(), 0, {}
+	for _, rarity in Formulas.rarities(banner) do
+		local again = argument.rarities[rarity] == true and GameConfig.Combine.Chance[rarity] ~= nil
+		while again do
+			again = false
+			for id, count in Formulas.spares(banner, data) do
+				local item = Formulas.getItem(id)
+				if item.Rarity == rarity and wanted(argument, item) then
+					for _ = 1, math.min(count // copies, GameConfig.Combine.MostAtOnce - tries) do
+						tries += 1
+						again = true -- a miss leaves a copy, which may make another set
+						table.insert(prizes, combineOnce(player, data, banner, item, random))
+					end
+				end
+			end
+		end
+	end
+	if tries == 0 then
+		return false, "No spares to combine. It takes " .. copies .. " of the same item."
+	end
+	local function rank(prize)
+		return Formulas.rank(Formulas.getItem(prize.id).Rarity)
+	end
+	table.sort(prizes, function(a, b)
+		return rank(a) > rank(b)
+	end)
+	return true, { tries = tries, wins = #prizes, best = table.move(prizes, 1, math.min(#prizes, 10), 1, {}) }
+end
+
 -- argument is { id = item id }. Returns the prize on a win, or nil on a miss.
 function Actions.combine(player, profile, argument)
 	local data = profile.data
@@ -196,27 +310,16 @@ function Actions.combine(player, profile, argument)
 	if not item then
 		return false, "Unknown item."
 	end
-	local chance = GameConfig.Combine.Chance[item.Rarity]
-	if not chance then
+	if not GameConfig.Combine.Chance[item.Rarity] then
 		return false, "That rarity cannot be combined."
 	end
-	-- Roblox counts combining as a paid random item once Robux may have paid for what goes in.
-	if data.usedTickets and not player:GetAttribute("PaidRollsAllowed") then
-		return false, "Combining is not available in your region. You can still recycle."
+	if not mayCombine(player, data) then
+		return false, NOT_HERE
 	end
 	if (Formulas.spares(banner, data)[item.Id] or 0) < GameConfig.Combine.Copies then
 		return false, "You need " .. GameConfig.Combine.Copies .. " spares of the same item."
 	end
-	takeSpares(data, banner, item.Id, GameConfig.Combine.Copies)
-	local random = Random.new()
-	if random:NextNumber() < chance then
-		local prizes = Formulas.combineResults(banner, item.Id)
-		local id = prizes[math.min(#prizes, 1 + math.floor(random:NextNumber() * #prizes))]
-		announce(player, id)
-		return true, give(data, banner, id)
-	end
-	give(data, banner, item.Id)
-	return true, nil
+	return true, combineOnce(player, data, banner, item, Random.new())
 end
 
 -- argument is { id = item id }. No luck involved: dust buys exactly this item.
@@ -226,6 +329,9 @@ function Actions.buyWithDust(_, profile, argument)
 		return false, "Unknown item."
 	end
 	local price = GameConfig.Dust.Price[item.Rarity]
+	if Formulas.tierWith(item.Rarity) > Formulas.tierFor(profile.data.best) then
+		return false, item.Rarity .. (if banner == "gear" then " gear opens" else " heroes open") .. " with tier " .. Formulas.tierWith(item.Rarity) .. "."
+	end
 	if profile.data.dust < price then
 		return false, "You need " .. price .. " dust."
 	end
@@ -233,7 +339,7 @@ function Actions.buyWithDust(_, profile, argument)
 	return true, give(profile.data, banner, item.Id)
 end
 
--- argument is { companion = id, gear = id }
+-- argument is { companion = id, gear = id, from = the id of the companion to take it from, when none is free }
 function Actions.wear(_, profile, argument)
 	local data = profile.data
 	if type(argument) ~= "table" or type(argument.companion) ~= "string" or type(argument.gear) ~= "string" then
@@ -247,7 +353,11 @@ function Actions.wear(_, profile, argument)
 		return true
 	end
 	if Formulas.freeGear(gear.Id, data.gear, data.companions) < 1 then
-		return false, "Another companion is wearing that. Take it off them first."
+		local from = type(argument.from) == "string" and data.companions[argument.from]
+		if not from or not from.gear or from.gear[gear.Slot] ~= gear.Id then
+			return false, "Another companion is wearing that."
+		end
+		from.gear[gear.Slot] = nil
 	end
 	owned.gear = owned.gear or {}
 	owned.gear[gear.Slot] = gear.Id
@@ -267,9 +377,27 @@ function Actions.takeOff(_, profile, argument)
 	return true
 end
 
+-- Takes everything off one hero.
+function Actions.takeOffAll(_, profile, id)
+	local owned = type(id) == "string" and profile.data.companions[id]
+	if not owned or not owned.gear or not next(owned.gear) then
+		return false, "There is no gear to take off."
+	end
+	owned.gear = {}
+	return true
+end
+
 function Actions.autoEquip(_, profile)
 	Formulas.autoEquip(profile.data)
 	return true
+end
+
+-- The best gear for one hero, out of what nobody else wears. Returns whether anything changed.
+function Actions.equipBest(_, profile, id)
+	if type(id) ~= "string" or not profile.data.companions[id] then
+		return false, "You do not own that companion."
+	end
+	return true, Formulas.equipBest(profile.data, id)
 end
 
 function Actions.equip(_, profile, id)
@@ -292,9 +420,22 @@ function Actions.equip(_, profile, id)
 	return true
 end
 
+-- Sends the whole team to the bench, and a borrowed hero home.
+function Actions.clearTeam(_, profile)
+	local data = profile.data
+	if #data.equipped == 0 then
+		return false, "Your team is already empty."
+	end
+	if data.helper then
+		Actions.returnHero(nil, profile)
+	end
+	data.equipped = {}
+	return true
+end
+
 -- Borrowing ---------------------------------------------------------------------------------------------
 
--- Friends and group members who have played, with their best heroes.
+-- Friends and group members who have played, with the heroes on their profiles.
 function Actions.friends(player)
 	return true, Friends.list(player)
 end
@@ -313,7 +454,7 @@ function Actions.borrow(player, profile, argument)
 	if #data.equipped >= data.slots then
 		return false, "Your team is full. Remove someone first."
 	end
-	data.helper = { id = hero.id, level = hero.level, dupes = hero.dupes, evolved = hero.evolved, gear = table.clone(hero.gear), name = name }
+	data.helper = { id = hero.id, level = hero.level, dupes = hero.dupes, evolved = hero.evolved, gear = table.clone(hero.gear), gearStars = table.clone(hero.gearStars), name = name }
 	table.insert(data.equipped, hero.id .. "*")
 	data.stats.borrowed += 1
 	return true
@@ -419,6 +560,44 @@ function Actions.artifactLook(_, profile, argument)
 	return true
 end
 
+-- An accessory that was just put on has to show, so an artifact's look in its place is turned off.
+local function uncover(data, accessory)
+	for _, slot in GameConfig.AccessorySlots do
+		if slot.Name == accessory.Slot and slot.Replaces then
+			data.artifacts.look[slot.Replaces] = nil
+		end
+	end
+end
+
+-- Puts an accessory on, or takes it off if it is already worn.
+function Actions.wearAccessory(_, profile, id)
+	local mine, accessory = profile.data.accessories, type(id) == "string" and Formulas.getAccessory(id)
+	if not accessory or not mine.owned[id] then
+		return false, "You do not have that yet."
+	end
+	mine.worn[accessory.Slot] = if mine.worn[accessory.Slot] ~= id then id else nil
+	if mine.worn[accessory.Slot] then
+		uncover(profile.data, accessory)
+	end
+	return true
+end
+
+function Actions.buyAccessory(_, profile, id)
+	local data, accessory = profile.data, type(id) == "string" and Formulas.getAccessory(id)
+	if not accessory or data.accessories.owned[id] then
+		return false, "You already have that."
+	end
+	local price = Formulas.accessoryPrice(id)
+	if data.dust < price then
+		return false, string.format("That costs %s dust.", Formulas.short(price))
+	end
+	data.dust -= price
+	data.accessories.owned[id] = true
+	data.accessories.worn[accessory.Slot] = id -- straight on
+	uncover(data, accessory)
+	return true
+end
+
 -- Turns every artifact's look on or off. What they do stays.
 function Actions.showArtifacts(_, profile)
 	profile.data.artifacts.show = not profile.data.artifacts.show
@@ -446,6 +625,9 @@ function Actions.buyMagnet(_, profile)
 	local magnet = GameConfig.MagnetPet[data.magnet + 1]
 	if not magnet then
 		return false, "Already at the top level."
+	end
+	if data.level < magnet.Level then
+		return false, "Reach level " .. magnet.Level .. " first."
 	end
 	if not spend(profile, magnet.Cost) then
 		return false, "Not enough cash."
@@ -495,6 +677,7 @@ function Actions.travel(player, profile, zone)
 		return false, "You cannot travel right now."
 	end
 	profile.data.here = math.min(zone, profile.data.zone)
+	profile.data.stats.returned += if zone < profile.data.zone then 1 else 0
 	Arenas.enter(player, zone)
 	return true
 end
@@ -525,16 +708,6 @@ function Actions.showcase(_, profile, id)
 	return true
 end
 
--- Chooses the one hero that friends can borrow. Choosing it again goes back to lending any of the strongest.
-function Actions.lend(_, profile, id)
-	local mine = profile.data.profile
-	if type(id) ~= "string" or not profile.data.companions[id] then
-		return false, "You do not own that companion."
-	end
-	mine.lend = if mine.lend == id then "" else id
-	return true
-end
-
 -- Shows the title of an achievement, or none if it is already the one shown.
 function Actions.title(_, profile, id)
 	if type(id) ~= "string" or not profile.data.achievements[id] then
@@ -543,6 +716,63 @@ function Actions.title(_, profile, id)
 	local mine = profile.data.profile
 	mine.title = if mine.title == id then "" else id
 	return true
+end
+
+-- Notes that a menu has been opened, for the achievements.
+function Actions.visit(_, profile, menu)
+	if table.find(Achievements.Menus, menu) then
+		profile.data.stats.menus[menu] = true
+		return true
+	end
+	return false, "Unknown menu."
+end
+
+-- Login rewards -----------------------------------------------------------------------------------------
+
+-- Claims today's reward. id is the hero picked on a day with a choice. Returns { day, kind, result = a won item like those of
+-- a roll, dust = for an artifact found before }.
+function Actions.claimLogin(player, profile, id)
+	local data = profile.data
+	local today = Formulas.today()
+	local day, reward, ready = Formulas.nextLogin(data.login, today)
+	if not ready then
+		return false, "Come back tomorrow for the next one."
+	end
+	local answer = { day = day, kind = reward.Kind }
+	if reward.Kind == "Choice" then
+		if type(id) ~= "string" or not table.find(reward.Heroes, id) then
+			return false, "Pick one of the heroes first."
+		end
+		answer.result = give(data, "companion", id, true)
+	elseif reward.Kind == "Hero" then
+		local choices = {}
+		for _, companion in GameConfig.Companions do
+			if companion.Rarity == reward.Rarity then
+				table.insert(choices, companion.Id)
+			end
+		end
+		answer.result = give(data, "companion", choices[Random.new():NextInteger(1, #choices)], true)
+	elseif reward.Kind == "Gear" then
+		answer.result = give(data, "gear", reward.Id)
+	elseif reward.Kind == "Artifact" then
+		local mine, artifact = data.artifacts, Formulas.getArtifact(reward.Id)
+		if mine.owned[reward.Id] then
+			answer.dust = GameConfig.Dust.Recycle[artifact.Rarity] * GameConfig.ArtifactDrops.RepeatDust
+			data.dust += answer.dust
+		else
+			mine.owned[reward.Id] = true
+			mine.worn[artifact.Slot] = mine.worn[artifact.Slot] or reward.Id
+		end
+	else
+		local pocket = if reward.Kind == "Tickets" then "golden" elseif reward.Kind == "Dust" then "dust" else "essence"
+		data[pocket] += reward.Amount
+	end
+	data.login.claimed += 1
+	data.login.last = today
+	if reward.Kind == "Choice" or reward.Kind == "Hero" then
+		announce(player, answer.result.id)
+	end
+	return true, answer
 end
 
 -- Rebirth -----------------------------------------------------------------------------------------------
@@ -599,6 +829,17 @@ end
 function Actions.autoUltimate(_, profile)
 	profile.data.settings.autoUltimate = not profile.data.settings.autoUltimate
 	return true
+end
+
+-- Lets the team pick fights by itself, or holds it back.
+function Actions.hold(_, profile)
+	profile.data.settings.hold = not profile.data.settings.hold
+	return true
+end
+
+-- Shows a pet or trail from the shop, or puts it away.
+function Actions.useItem(_, profile, id)
+	return Shop.use(profile.data, id)
 end
 
 -- Groups ------------------------------------------------------------------------------------------------

@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Formulas = require(Shared.Formulas)
 local Scenery = require(script.Parent.Scenery)
+local Skies = require(script.Parent.Skies)
 local Theme = require(script.Parent.Theme)
 
 local RADIUS = 65
@@ -22,8 +23,9 @@ local folder
 local built -- the zone and place that are drawn now
 local portals = {}
 local openZone, zoneHere = 1, 1
+local named -- the zone whose name was shown last
 local cash, teamDps = 0, 0
-local onPortal
+local onPortal, onEnter
 local rested = 0 -- portals work again after this time
 
 local function part(name, size, frame, color, parent)
@@ -101,7 +103,8 @@ local function build()
 		return
 	end
 	built = key
-	zoneHere = zone
+	local arrived = named ~= zone
+	zoneHere, named = zone, zone
 	rested = os.clock() + 2
 	folder:ClearAllChildren()
 	portals = {}
@@ -109,6 +112,10 @@ local function build()
 	mine.Name = "Zone" .. zone
 	mine.Parent = folder
 	local config = Formulas.zone(zone)
+	Skies.show(config, center)
+	if arrived then
+		onEnter(config)
+	end
 	Scenery.round("Floor", center, RADIUS + 2, 2, config.Color, mine)
 	walls(center, mine)
 	portal(center, 1, zone + 1, mine)
@@ -154,9 +161,10 @@ function Arena.update(state)
 	end
 end
 
--- enterPortal(zone, isOpen) runs when the player walks into a portal.
-function Arena.start(enterPortal)
-	onPortal = enterPortal
+-- enterPortal(zone, isOpen) runs when the player walks into a portal, and enterZone(zone) on arrival in another zone.
+function Arena.start(enterPortal, enterZone)
+	onPortal, onEnter = enterPortal, enterZone
+	Skies.start()
 	folder = Instance.new("Folder")
 	folder.Name = "Arena"
 	folder.Parent = workspace

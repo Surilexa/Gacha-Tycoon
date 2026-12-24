@@ -1,5 +1,7 @@
 -- The damage chart at the right edge: how much of the damage each hero does, and with a group, each player.
 -- Damage from about the last minute counts, so it follows changes to a team. The server measures it (Battle.damageOf).
+-- What a hero adds to the damage of others, with buffs, blessings and team bonuses, is its support: it is shown on that
+-- hero's own row, in green after its own damage. A switch at the top shows it all as percentages or as damage per second.
 local Players = game:GetService("Players")
 
 local Formulas = require(game:GetService("ReplicatedStorage").Shared.Formulas)
@@ -8,33 +10,43 @@ local make, text, frame = Theme.make, Theme.text, Theme.frame
 
 local WIDTH = 214
 local HEADER, TABS, ROW = 30, 28, 40
+local SUPPORT = Color3.fromRGB(98, 226, 150)
 local RIGHT = Enum.TextXAlignment.Right
 
 local DamageChart = {}
-local panel, header, body, tabs, empty
-local open, tab = true, "team"
-local rows = {} -- [hero id or user id] = { frame, bar, share, name, detail, face, hero }
-local latest = { heroes = {}, members = {} }
+local panel, header, units, body, tabs, empty
+local open, tab, perSecond = true, "team", false
+local rows = {} -- [hero id or user id] = { frame, bar, extra, share, name, detail, face, hero }
+local latest = { heroes = {}, members = {}, dps = 0, groupDps = 0 }
 
 local function makeRow()
 	local row = {
 		bar = frame(Theme.Accent, UDim2.new(), UDim2.fromScale(0, 1), { Theme.corner(4) }),
-		name = text("", 12, Theme.Text, UDim2.fromOffset(42, 3), UDim2.new(1, -92, 0, 15), { Font = Theme.Bold, TextTruncate = Enum.TextTruncate.AtEnd }),
-		share = text("", 13, Theme.Text, UDim2.new(1, -52, 0, 3), UDim2.fromOffset(44, 15), { Font = Theme.Black, TextXAlignment = RIGHT }),
-		detail = text("", 10, Theme.Muted, UDim2.fromOffset(42, 18), UDim2.new(1, -50, 0, 11), { TextTruncate = Enum.TextTruncate.AtEnd }),
+		extra = frame(SUPPORT, UDim2.new(), UDim2.fromScale(0, 1), { Theme.corner(4) }, { Name = "Support" }),
+		name = text("", 12, Theme.Text, UDim2.fromOffset(42, 3), UDim2.new(1, -106, 0, 15), { Font = Theme.Bold, TextTruncate = Enum.TextTruncate.AtEnd }),
+		share = text("", 13, Theme.Text, UDim2.new(1, -66, 0, 3), UDim2.fromOffset(58, 15), { Font = Theme.Black, TextXAlignment = RIGHT }),
+		detail = text("", 10, Theme.Muted, UDim2.fromOffset(42, 18), UDim2.new(1, -50, 0, 11), { RichText = true, TextTruncate = Enum.TextTruncate.AtEnd }),
 		face = frame(Theme.Night, UDim2.fromOffset(8, 5), UDim2.fromOffset(28, 28), nil, { BackgroundTransparency = 1 }),
 	}
 	row.frame = frame(Theme.Night, UDim2.new(), UDim2.new(1, 0, 0, ROW), {
 		row.face, row.name, row.share, row.detail,
-		frame(Theme.Row, UDim2.fromOffset(42, 31), UDim2.new(1, -50, 0, 5), { Theme.corner(4), row.bar }),
+		frame(Theme.Row, UDim2.fromOffset(42, 31), UDim2.new(1, -50, 0, 5), { Theme.corner(4), row.bar, row.extra }),
 	}, { BackgroundTransparency = 1, Parent = body })
 	return row
 end
 
--- entries is a list of { key, hero, name, detail, share }.
-local function show(entries)
+local function percent(share)
+	return string.format("%d%%", math.floor(share * 100 + 0.5))
+end
+
+-- entries is a list of { key, hero, name, detail, own, support }, and dps is the damage per second of them all.
+local function show(entries, dps)
+	local function amount(share)
+		return if perSecond then Formulas.short(share * dps) else percent(share)
+	end
 	table.sort(entries, function(a, b)
-		return if a.share == b.share then tostring(a.key) < tostring(b.key) else a.share > b.share
+		local first, second = a.own + a.support, b.own + b.support
+		return if first == second then tostring(a.key) < tostring(b.key) else first > second
 	end)
 	local used = {}
 	for index, entry in entries do
@@ -51,9 +63,14 @@ local function show(entries)
 				Theme.portrait(entry.hero, UDim2.new(), UDim2.fromScale(1, 1)).Parent = row.face
 			end
 		end
-		row.name.Text, row.detail.Text = entry.name, entry.detail
-		row.share.Text = string.format("%d%%", math.floor(entry.share * 100 + 0.5))
-		row.bar.Size = UDim2.fromScale(entry.share, 1)
+		local supports = entry.support >= 0.005
+		row.name.Text = entry.name
+		-- Every hero shows both, also one that boosts nobody. A player without boosts shows their best hero instead.
+		row.detail.Text = if supports or entry.hero == entry.key then string.format('%s own  <font color="#62E296">+ %s boosts</font>', amount(entry.own), amount(entry.support)) else entry.detail
+		row.share.Text = amount(entry.own + entry.support)
+		row.bar.Size = UDim2.fromScale(entry.own, 1)
+		row.extra.Visible = supports
+		row.extra.Position, row.extra.Size = UDim2.fromScale(entry.own, 0), UDim2.fromScale(entry.support, 1)
 		row.frame.Position = UDim2.fromOffset(0, (index - 1) * ROW)
 	end
 	for key, row in rows do
@@ -75,18 +92,21 @@ local function draw()
 	if tab == "team" then
 		for id, share in latest.heroes do
 			local companion = Formulas.getCompanion(id)
-			table.insert(entries, { key = id, hero = id, name = companion.Name, detail = if Formulas.isBorrowed(id) then "Borrowed" else companion.Rarity, share = share })
+			table.insert(entries, { key = id, hero = id, name = companion.Name .. (if Formulas.isBorrowed(id) then " (borrowed)" else ""), own = share.own, support = share.support })
 		end
 	else
 		for _, member in latest.members do
 			local you = member.id == Players.LocalPlayer.UserId
 			table.insert(entries, {
-				key = member.id, hero = member.top, name = if you then member.name .. " (you)" else member.name, share = member.share,
-				detail = if member.top then string.format("Top hero: %s, %d%%", Formulas.getCompanion(member.top).Name, math.floor(member.topShare * 100 + 0.5)) else "No damage yet",
+				key = member.id, hero = member.top, name = if you then member.name .. " (you)" else member.name, own = member.own, support = member.support,
+				detail = if member.top then string.format("Top hero: %s, %s", Formulas.getCompanion(member.top).Name, percent(member.topShare)) else "No damage yet",
 			})
 		end
 	end
-	local count = show(entries)
+	local count = show(entries, if tab == "team" then latest.dps else latest.groupDps)
+	units.Visible = open
+	units.Percent.BackgroundColor3 = if perSecond then Theme.Off else Theme.Accent
+	units.Dps.BackgroundColor3 = if perSecond then Theme.Accent else Theme.Off
 	header.Label.Text = "📊  Damage  " .. (if open then "▾" else "◂")
 	tabs.Visible = open and grouped
 	tabs.Team.BackgroundColor3 = if tab == "team" then Theme.Accent else Theme.Off
@@ -97,7 +117,8 @@ local function draw()
 	panel.BackgroundTransparency = if open then 0.2 else 1
 end
 
--- data is { heroes = { [hero id] = share of the team's damage }, members = a list of { id, name, share, top, topShare } }.
+-- data is { heroes = { [hero id] = { own, support } }, members = a list of { id, name, own, support, top, topShare } }, all as
+-- shares of the whole, and dps and groupDps, the damage per second of the team and of the group.
 function DamageChart.update(data)
 	latest = data
 	draw()
@@ -110,6 +131,18 @@ function DamageChart.build(parent, startsOpen)
 		open = not open
 		draw()
 	end)
+	local function unitButton(name, label, x, value)
+		local button = Theme.button(label, Theme.Off, UDim2.fromOffset(x, 0), UDim2.fromOffset(44, 20), function()
+			perSecond = value
+			draw()
+		end)
+		button.Name = name
+		button.Label.TextSize = 12
+		return button
+	end
+	units = make("Frame", { Name = "Units", BackgroundTransparency = 1, Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(92, 20) }, {
+		unitButton("Percent", "%", 0, false), unitButton("Dps", "DPS", 48, true),
+	})
 	local function tabButton(name, label, key, x)
 		local button = Theme.button(label, Theme.Off, UDim2.new(x, 4, 0, 0), UDim2.new(0.5, -8, 0, TABS - 6), function()
 			tab = key
@@ -123,7 +156,7 @@ function DamageChart.build(parent, startsOpen)
 	})
 	empty = text("Fight something to see who does the most.", 11, Theme.Muted, UDim2.fromOffset(10, 4), UDim2.new(1, -20, 0, 32), { TextWrapped = true })
 	body = make("Frame", { Name = "Body", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0) }, { empty })
-	panel = frame(Theme.Night, UDim2.new(1, -12, 0, 100), UDim2.fromOffset(WIDTH, 60), { Theme.corner(12), header, tabs, body }, { Name = "DamageChart", AnchorPoint = Vector2.new(1, 0), Parent = parent })
+	panel = frame(Theme.Night, UDim2.new(1, -12, 0, 100), UDim2.fromOffset(WIDTH, 60), { Theme.corner(12), header, units, tabs, body }, { Name = "DamageChart", AnchorPoint = Vector2.new(1, 0), Parent = parent })
 	draw()
 end
 

@@ -6,11 +6,13 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.GameConfig)
 local Achievements = require(Shared.Achievements)
 local Formulas = require(Shared.Formulas)
+local Keywords = require(script.Parent.Keywords)
 local Theme = require(script.Parent.Theme)
+local Titles = require(script.Parent.Titles)
 local make, text, frame = Theme.make, Theme.text, Theme.frame
 
 local CENTER, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
-local LEFT = 238
+local LEFT, WIDTH = 238, 482
 local PAGES = { "My card", "Heroes", "Achievements" }
 
 local ProfileScreen = {}
@@ -33,7 +35,7 @@ local function ownCard(state)
 	for _, id in if #shown > 0 then shown else state.equipped do
 		local owned = state.companions[id]
 		if owned then
-			table.insert(heroes, { id = id, level = owned.level, dupes = owned.dupes, evolved = owned.evolved, gear = owned.gear or {}, stats = Formulas.companionStats(id, owned, state) })
+			table.insert(heroes, { id = id, level = owned.level, dupes = owned.dupes, evolved = owned.evolved, gear = owned.gear or {}, gearStars = Formulas.wornStars(owned, state), stats = Formulas.companionStats(id, owned, state) })
 		end
 	end
 	for _ in state.achievements do
@@ -41,7 +43,7 @@ local function ownCard(state)
 	end
 	return {
 		id = Players.LocalPlayer.UserId, name = Players.LocalPlayer.DisplayName, level = state.level, rebirths = state.rebirths, best = state.best,
-		dps = Formulas.teamDps(state), title = state.profile.title, lend = state.profile.lend, heroes = heroes, artifacts = state.artifacts, achievements = achievements,
+		dps = Formulas.teamDps(state), title = state.profile.title, heroes = heroes, artifacts = state.artifacts, accessories = state.accessories, achievements = achievements,
 	}
 end
 
@@ -54,16 +56,21 @@ local function tile(label, value, position, width, color)
 end
 
 local function gearSquare(slot, gearId, position, pixels)
-	local color = if gearId then Theme.rarityColor(Formulas.getGear(gearId).Rarity) else Theme.Line
-	return frame(if gearId then color:Lerp(Theme.Night, 0.5) else Theme.Night, position, UDim2.fromOffset(pixels, pixels), {
-		Theme.corner(6),
-		Theme.stroke(color, 1.5, if gearId then 0 else 0.6),
-		text(slot.Icon, pixels * 0.6, Theme.Text, UDim2.new(), UDim2.fromScale(1, 1), { TextXAlignment = CENTER, TextTransparency = if gearId then 0 else 0.7 }),
+	if pixels > 30 or not gearId then
+		return Theme.gearPicture(gearId, slot.Name, position, UDim2.fromOffset(pixels, pixels))
+	end
+	-- Small ones only show the sign of the stat.
+	local gear = Formulas.getGear(gearId)
+	local color = Theme.rarityColor(gear.Rarity)
+	return frame(color:Lerp(Theme.Night, 0.6), position, UDim2.fromOffset(pixels, pixels), {
+		Theme.corner(5),
+		Theme.stroke(color, 1.5),
+		Theme.statSign(gear.Stat, UDim2.fromOffset(2, 2), pixels - 4, color:Lerp(Theme.Night, 0.6), Theme.Text),
 	})
 end
 
 -- One hero on show: border in its rarity, stars, damage and what it wears. Pressing it opens the details.
-local function heroCard(hero, index, lent, actions)
+local function heroCard(hero, index, actions)
 	local companion, rarity = Formulas.getCompanion(hero.id), Formulas.rarity(hero.id, hero)
 	local ultimate = rarity == "Ultimate"
 	local backdrop = frame(Color3.new(1, 1, 1), UDim2.new(), UDim2.fromScale(1, 1), { Theme.corner(14) }, { ZIndex = 0 })
@@ -73,7 +80,7 @@ local function heroCard(hero, index, lent, actions)
 		Text = "",
 		AutoButtonColor = false,
 		BackgroundColor3 = Theme.Night,
-		Position = UDim2.fromOffset(LEFT + (index - 1) * 122, 128),
+		Position = UDim2.fromOffset(LEFT + (index - 1) * 122, 148),
 		Size = UDim2.fromOffset(114, 236),
 	}, {
 		Theme.corner(14),
@@ -86,10 +93,7 @@ local function heroCard(hero, index, lent, actions)
 		text("DPS " .. Formulas.short(hero.stats.dps), 14, Theme.Gold, UDim2.fromOffset(4, 164), UDim2.new(1, -8, 0, 18), { Font = Theme.Black, TextXAlignment = CENTER, TextStrokeTransparency = 0.5 }),
 	})
 	for place, slot in GameConfig.GearSlots do
-		gearSquare(slot, hero.gear[slot.Name], UDim2.fromOffset(6 + (place - 1) * 26, 194), 24).Parent = button
-	end
-	if lent then
-		frame(Theme.Good, UDim2.fromOffset(20, -9), UDim2.fromOffset(74, 20), { Theme.round(), text("🤝 LENDS", 11, Theme.Text, UDim2.new(), UDim2.fromScale(1, 1), { Font = Theme.Black, TextXAlignment = CENTER }) }, { Name = "Lends", ZIndex = 4, Parent = button })
+		gearSquare(slot, hero.gear[slot.Name], UDim2.fromOffset(5 + (place - 1) * 17.6, 196), 16).Parent = button
 	end
 	button.Activated:Connect(function()
 		inspected = index
@@ -111,7 +115,7 @@ local function drawHero(content, hero, actions)
 		tile("DPS", Formulas.short(hero.stats.dps), UDim2.fromOffset(16, 268), 106, Theme.Gold),
 		tile("Attack", Formulas.short(hero.stats.attack), UDim2.fromOffset(128, 268), 106),
 		tile("Attacks/sec", string.format("%.2f", hero.stats.speed), UDim2.fromOffset(16, 314), 106),
-		tile("Critical", Theme.percent(hero.stats.crit), UDim2.fromOffset(128, 314), 106),
+		tile("Crit chance / damage", string.format("%s  +%s", Theme.percent(hero.stats.crit), Theme.percent(hero.stats.critDamage)), UDim2.fromOffset(128, 314), 106),
 	}, { Name = "Inspected", Parent = content })
 	Theme.rarityBackdrop(stage, rarity, 16)
 	Theme.button("Back", Theme.Off, UDim2.fromOffset(16, 364), UDim2.fromOffset(218, 34), function()
@@ -120,25 +124,27 @@ local function drawHero(content, hero, actions)
 	end).Parent = stage
 
 	for place, slot in GameConfig.GearSlots do
-		local gearId = hero.gear[slot.Name]
+		local gearId, stars = hero.gear[slot.Name], hero.gearStars[slot.Name] or 0
 		local row = frame(Theme.Row, UDim2.fromOffset(264 + (place - 1) % 2 * 230, (place - 1) // 2 * 64), UDim2.fromOffset(224, 58), {
 			Theme.corner(12),
 			gearSquare(slot, gearId, UDim2.fromOffset(8, 8), 42),
-			text(if gearId then Formulas.getGear(gearId).Name else "No " .. slot.Name:lower(), 14, if gearId then Theme.rarityColor(Formulas.getGear(gearId).Rarity) else Theme.Muted, UDim2.fromOffset(60, 11), UDim2.fromOffset(158, 18), { Font = Theme.Bold }),
-			text(if gearId then Formulas.gearText(gearId) else "Empty slot", 12, Theme.Muted, UDim2.fromOffset(60, 31), UDim2.fromOffset(158, 16)),
+			text(if gearId then Formulas.getGear(gearId).Name .. (if stars > 0 then "  ★" .. stars else "") else "No " .. slot.Name:lower(), 14, if gearId then Theme.rarityColor(Formulas.getGear(gearId).Rarity) else Theme.Muted, UDim2.fromOffset(60, 11), UDim2.fromOffset(158, 18), { Font = Theme.Bold }),
+			text(if gearId then Formulas.gearText(gearId, stars) else "Empty slot", 12, Theme.Muted, UDim2.fromOffset(60, 31), UDim2.fromOffset(158, 16)),
 		}, { Parent = content })
 		row.Name = "Gear" .. slot.Name
 	end
-	local list = Theme.list(content, UDim2.fromOffset(264, 134), UDim2.fromOffset(456, 272))
+	local list = Theme.list(content, UDim2.fromOffset(264, 198), UDim2.fromOffset(456, 208))
 	for order, index in Formulas.abilityOrder(hero.id) do
 		local ability = Formulas.abilities(hero.id)[index]
 		local open = Formulas.ability(hero.id, index, hero.level) ~= nil
-		frame(if open then Theme.Row else Theme.Night, UDim2.new(), UDim2.new(1, -12, 0, 40), {
+		local detail = Formulas.abilityText(ability, ability.Every and Formulas.every(hero.id, index, hero.level, hero.stats.cooldown, hero.stats.tempo))
+		local row = frame(if open then Theme.Row else Theme.Night, UDim2.new(), UDim2.new(1, -12, 0, 40), {
 			Theme.corner(10),
 			text(ability.Name, 13, if open then Theme.Text else Theme.Muted, UDim2.fromOffset(12, 4), UDim2.fromOffset(260, 16), { Font = Theme.Bold }),
-			text(if open then "Unlocked" else "🔒 Level " .. GameConfig.AbilityLevels[index], 11, if open then Theme.Gold else Theme.Muted, UDim2.new(1, -130, 0, 4), UDim2.fromOffset(118, 16), { Font = Theme.Bold, TextXAlignment = RIGHT }),
-			text(Formulas.abilityText(ability, ability.Every and Formulas.every(hero.id, index, hero.level)), 11, Theme.Muted, UDim2.fromOffset(12, 21), UDim2.new(1, -20, 0, 14)),
+			text(if open then "Unlocked" else "Level " .. GameConfig.AbilityLevels[index], 11, if open then Theme.Gold else Theme.Muted, UDim2.new(1, -130, 0, 4), UDim2.fromOffset(118, 16), { Font = Theme.Bold, TextXAlignment = RIGHT }),
+			Keywords.text(detail, 11, Theme.Muted, UDim2.fromOffset(12, 21), UDim2.new(1, -20, 0, 14), 420),
 		}, { LayoutOrder = order, Parent = list })
+		Keywords.whole(row, ability.Name, Theme.Gold, detail, 11, 410, 14)
 	end
 	return list
 end
@@ -147,42 +153,61 @@ local function drawCard(content, shown, top, actions)
 	-- Left: the character, and the artifacts it wears.
 	frame(Theme.Night, UDim2.fromOffset(0, top), UDim2.fromOffset(224, 406 - top), {
 		Theme.corner(14),
-		Theme.character(shown.id, Formulas.artifactLooks({ artifacts = shown.artifacts }), UDim2.new(), UDim2.new(1, 0, 1, -140)),
+		Theme.character(shown.id, Formulas.looks(shown), UDim2.new(), UDim2.new(1, 0, 1, -140)),
 	}, { Parent = content })
 	for index, slot in GameConfig.ArtifactSlots do
 		local id = shown.artifacts.worn[slot.Name]
 		local y = 270 + (index - 1) * 33
+		if not other then
+			-- Pressing a row on your own card goes to where it is changed.
+			local row = Theme.button("›", Theme.Night, UDim2.fromOffset(3, y - 2), UDim2.fromOffset(218, 32), function()
+				actions.openArtifacts(slot.Name)
+			end)
+			row.Name = "Wear" .. slot.Name
+			row.Label.TextXAlignment = RIGHT
+			row.Label.Size = UDim2.new(1, -10, 1, 0)
+			row.Parent = content
+		end
 		if id then
 			Theme.artifactPicture(id, UDim2.fromOffset(8, y), UDim2.fromOffset(29, 29)).Parent = content
 		else
 			text(slot.Icon, 17, Theme.Text, UDim2.fromOffset(8, y), UDim2.fromOffset(29, 29), { TextXAlignment = CENTER, TextTransparency = 0.6, Parent = content })
 		end
-		text(if id then Formulas.getArtifact(id).Name else "No " .. slot.Name:lower(), 12, if id then Theme.rarityColor(Formulas.getArtifact(id).Rarity) else Theme.Muted, UDim2.fromOffset(44, y), UDim2.fromOffset(176, 15), { Font = Theme.Bold, Parent = content })
+		text(if id then Formulas.getArtifact(id).Name else "No " .. slot.Name:lower(), 12, if id then Theme.rarityColor(Formulas.getArtifact(id).Rarity) else Theme.Muted, UDim2.fromOffset(44, if id then y else y + 7), UDim2.fromOffset(176, 15), { Font = Theme.Bold, Parent = content })
 		text(if id then Formulas.artifactText(id) else "", 10, Theme.Muted, UDim2.fromOffset(44, y + 15), UDim2.fromOffset(176, 13), { Parent = content })
 	end
 
 	-- Right: who it is.
 	local title = Achievements.get(shown.title)
-	text(shown.name, 24, Theme.Text, UDim2.fromOffset(LEFT, top - 2), UDim2.fromOffset(300, 28), { Font = Theme.Black, Parent = content })
-	local label = text(if title then "« " .. title.Title .. " »" else "No title yet", 15, Theme.Muted, UDim2.fromOffset(LEFT + 240, top), UDim2.fromOffset(238, 24), { Name = "Title", Font = Theme.Bold, TextXAlignment = RIGHT, Parent = content })
+	-- The name with the title right above it, the way others see it over the player's head. The plate cuts off the title's rays.
+	local plate = frame(Theme.Night, UDim2.fromOffset(LEFT, top), UDim2.fromOffset(WIDTH, 60), { Theme.corner(12) }, { Name = "NamePlate", ClipsDescendants = true, Parent = content })
+	make("Frame", { Name = "Who", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 33), Size = UDim2.new(1, 0, 0, 26), Parent = plate }, {
+		make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+		Theme.levelBadge(shown.level, UDim2.new(), 25),
+		text(shown.name, 21, Theme.Text, UDim2.new(), UDim2.fromOffset(0, 26), { Name = "PlayerName", LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.X, Font = Theme.Black, TextTruncate = Enum.TextTruncate.None }),
+	})
 	if title then
-		Theme.rarityText(title.Rarity, label)
+		local drawing = Titles.card(title.Title, title.Rarity, WIDTH - 20, 30)
+		drawing.Position = UDim2.fromOffset(WIDTH / 2, 33)
+		drawing.Parent = plate
+	else
+		text("No title yet", 13, Theme.Muted, UDim2.fromOffset(0, 11), UDim2.new(1, 0, 0, 18), { Name = "Title", TextXAlignment = CENTER, Parent = plate })
 	end
 	for index, entry in {
-		{ "Highest zone", tostring(shown.best), Theme.Gold }, { "Team DPS", Formulas.short(shown.dps), Theme.Gold }, { "Level", tostring(shown.level) },
+		{ "Highest zone", tostring(shown.best), Theme.Gold }, { "Team DPS", Formulas.short(shown.dps), Theme.Gold }, { "Level", tostring(shown.level), Theme.rarityColor((Formulas.levelBadge(shown.level))) },
 		{ "Rebirths", tostring(shown.rebirths) }, { "Achievements", shown.achievements .. " / " .. #Achievements.List },
 	} do
-		tile(entry[1], entry[2], UDim2.fromOffset(LEFT + (index - 1) * 97, top + 30), 91, entry[3]).Parent = content
+		tile(entry[1], entry[2], UDim2.fromOffset(LEFT + (index - 1) * 97, top + 64), 91, entry[3]).Parent = content
 	end
 	for index, hero in shown.heroes do
-		heroCard(hero, index, hero.id == shown.lend, actions).Parent = content
+		heroCard(hero, index, actions).Parent = content
 	end
-	text(if #shown.heroes > 0 then "Press a hero to see its gear, stats and abilities." else "No heroes on show.", 12, Theme.Muted, UDim2.fromOffset(LEFT, 374), UDim2.fromOffset(480, 18), { TextXAlignment = CENTER, Parent = content })
+	text(if #shown.heroes > 0 then "Press a hero to see its gear, stats and abilities." else "No heroes on show.", 12, Theme.Muted, UDim2.fromOffset(LEFT, 388), UDim2.fromOffset(480, 16), { TextXAlignment = CENTER, Parent = content })
 end
 
--- Your own heroes, with a button to show each one and a button to lend it.
+-- Your own heroes, with a button to show each one.
 local function drawHeroes(content, state, actions)
-	text(string.format("Show up to %d heroes. Friends can borrow the one you lend, also while you are offline.", GameConfig.Showcase), 13, Theme.Muted, UDim2.fromOffset(4, 38), UDim2.fromOffset(710, 20), { Parent = content })
+	text(string.format("Show up to %d heroes. Friends can borrow the ones you show, and no others, also while you are offline.", GameConfig.Showcase), 13, Theme.Muted, UDim2.fromOffset(4, 38), UDim2.fromOffset(710, 20), { Parent = content })
 	local list = Theme.list(content, UDim2.fromOffset(0, 62), UDim2.fromOffset(720, 344))
 	local ids, power = {}, {}
 	for id, owned in state.companions do
@@ -195,18 +220,15 @@ local function drawHeroes(content, state, actions)
 	for order, id in ids do
 		local owned = state.companions[id]
 		local rarity = Formulas.rarity(id, owned)
-		local shown, lent = table.find(state.profile.heroes, id) ~= nil, state.profile.lend == id
+		local shown = table.find(state.profile.heroes, id) ~= nil
 		frame(Theme.Row, UDim2.new(), UDim2.new(1, -12, 0, 56), {
 			Theme.corner(12),
 			Theme.portrait(id, UDim2.fromOffset(10, 7), UDim2.fromOffset(42, 42), rarity),
 			Theme.rarityText(rarity, text(Formulas.getCompanion(id).Name, 16, Theme.Text, UDim2.fromOffset(64, 8), UDim2.fromOffset(170, 20), { Font = Theme.Bold })),
 			text(Theme.stars(Formulas.stars(owned.dupes)), 15, Theme.Gold, UDim2.fromOffset(240, 8), UDim2.fromOffset(100, 20)),
 			text(string.format("Lv. %d    DPS %s", owned.level, Formulas.short(power[id])), 13, Theme.Muted, UDim2.fromOffset(64, 30), UDim2.fromOffset(300, 18)),
-			Theme.button(if shown then "On profile ✓" else "Show", if shown then Theme.Accent else Theme.Off, UDim2.new(1, -272, 0.5, -17), UDim2.fromOffset(126, 34), function()
+			Theme.button(if shown then "On profile ✓" else "Show", if shown then Theme.Accent else Theme.Off, UDim2.new(1, -138, 0.5, -17), UDim2.fromOffset(126, 34), function()
 				actions.request("showcase", id)
-			end),
-			Theme.button(if lent then "Lending ✓" else "Lend this one", if lent then Theme.Good else Theme.Off, UDim2.new(1, -138, 0.5, -17), UDim2.fromOffset(126, 34), function()
-				actions.request("lend", id)
 			end),
 		}, { Name = "Hero_" .. id, LayoutOrder = order, Parent = list })
 	end
@@ -259,7 +281,7 @@ function ProfileScreen.draw(content, state, actions)
 	for index, name in PAGES do
 		Theme.button(name, if page == name then Theme.Accent else Theme.Row, UDim2.fromOffset((index - 1) * 126, 0), UDim2.fromOffset(120, 30), function()
 			page = name
-			actions.redraw()
+			actions.redraw(true)
 		end).Parent = content
 	end
 	if page == "Heroes" then

@@ -2,6 +2,7 @@
 -- menus show them.
 -- Each piece is measured from a spot on the body: the middle of the head, the top of the chest, the wrist, or the middle of
 -- the back. Everything faces -Z, for a body part of ordinary size.
+local AccessoryLooks = require(script.Parent.AccessoryLooks)
 local hex = Color3.fromHex
 
 local ArtifactModels = {}
@@ -134,38 +135,76 @@ add("Weapon", "Legendary", {
 	{ 0.76, 3.5, 0.16, 0, -0.3, 0, WHITE }, { 0.22, 3.3, 0.24, 0, -0.2, 0, SUN, look = "neon" }, { 0.1, 3.5, 0.18, 0.42, -0.3, 0, GOLD_LIGHT, look = "neon" }, { 0.1, 3.5, 0.18, -0.42, -0.3, 0, GOLD_LIGHT, look = "neon" }, { 0.56, 0.56, 0.16, 0, -2.06, 0, WHITE, turn = { 0, 0, 45 } },
 })
 
--- The parts of an artifact at their places, as a list of { part, frame }. They are not anchored and touch nothing.
+-- Cosmetic accessories are drawn in their own file and have the same kind of ids.
+for id, pieces in AccessoryLooks.Looks do
+	looks[id] = pieces
+end
+
+-- The place of a piece on a body this much bigger.
+local function scaled(at, scale)
+	return CFrame.new(at.X * scale, at.Y * scale, at.Z * scale) * at.Rotation
+end
+
+local function shape(piece, scale)
+	local kind = piece.shape or (if piece.look == "wedge" then "Wedge" else nil)
+	local part = Instance.new(if kind == "Wedge" then "WedgePart" else "Part")
+	part.Name = "Artifact"
+	if kind == "Ball" or kind == "Cylinder" then
+		part.Shape = Enum.PartType[kind]
+	end
+	part.Size = (piece.size or Vector3.new(piece[1], piece[2], piece[3])) * scale
+	part.Color = piece.color or piece[7]
+	part.Material = if piece.glow or piece.look == "neon" then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Transparency = piece.glass or 0
+	part.Reflectance = piece.shine or 0
+	for _, side in { "Top", "Bottom", "Left", "Right", "Front", "Back" } do
+		part[side .. "Surface"] = Enum.SurfaceType.Smooth
+	end
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Massless = true
+	part.CastShadow = false
+	return part
+end
+
+ArtifactModels.shape = shape
+
+-- The parts of an artifact or accessory at their places, as a list of { part, frame, wing }. They are not anchored and touch
+-- nothing. An outfit is made to fit a body of ordinary size here, measured from the top of the chest.
 function ArtifactModels.build(id, scale)
 	local result = {}
+	for _, entry in AccessoryLooks.Outfits[id] or {} do
+		if entry[2] then
+			for _, piece in entry[4](entry[2]) do
+				table.insert(result, { part = shape(piece, scale), frame = CFrame.new(entry[3] * scale) * scaled(piece.at, scale) })
+			end
+		end
+	end
 	for _, piece in looks[id] or {} do
-		local part = Instance.new(if piece.look == "wedge" then "WedgePart" else "Part")
-		part.Name = "Artifact"
-		part.Size = Vector3.new(piece[1], piece[2], piece[3]) * scale
-		part.Color = piece[7]
-		part.Material = if piece.look == "neon" then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		for _, side in { "Top", "Bottom", "Left", "Right", "Front", "Back" } do
-			part[side .. "Surface"] = Enum.SurfaceType.Smooth
+		local frame
+		if piece.at then
+			frame = scaled(piece.at, scale)
+		else
+			frame = CFrame.new(Vector3.new(piece[4], piece[5], piece[6]) * scale)
+			if piece.turn then
+				frame *= CFrame.Angles(math.rad(piece.turn[1]), math.rad(piece.turn[2]), math.rad(piece.turn[3]))
+			end
 		end
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.Massless = true
-		part.CastShadow = false
-		local frame = CFrame.new(Vector3.new(piece[4], piece[5], piece[6]) * scale)
-		if piece.turn then
-			frame *= CFrame.Angles(math.rad(piece.turn[1]), math.rad(piece.turn[2]), math.rad(piece.turn[3]))
-		end
-		table.insert(result, { part = part, frame = frame })
+		table.insert(result, { part = shape(piece, scale), frame = frame, wing = piece.wing })
 	end
 	return result
 end
 
 -- Where each slot goes: the body part in the newer and the older kind of character, how wide it usually is, and the spot
 -- on it, given its size.
+local function middle()
+	return CFrame.new()
+end
 local PLACES = {
-	Hat = { names = { "Head" }, axis = "Y", usual = 1.2, spot = function()
-		return CFrame.new()
-	end },
+	Hat = { names = { "Head" }, axis = "Y", usual = 1.2, spot = middle },
+	Head = { names = { "Head" }, axis = "Y", usual = 1.2, spot = middle },
+	Face = { names = { "Head" }, axis = "Y", usual = 1.2, spot = middle },
 	Necklace = { names = { "UpperTorso", "Torso" }, axis = "X", usual = 2, spot = function(size)
 		return CFrame.new(0, size.Y / 2, 0)
 	end },
@@ -175,39 +214,89 @@ local PLACES = {
 	Weapon = { names = { "UpperTorso", "Torso" }, axis = "X", usual = 2, spot = function(size)
 		return CFrame.new(0, 0, size.Z / 2 + 0.28) * CFrame.Angles(0, 0, math.rad(-42))
 	end },
+	Back = { names = { "UpperTorso", "Torso" }, axis = "X", usual = 2, spot = function(size)
+		return CFrame.new(0, 0, size.Z / 2)
+	end },
+	-- Held in front of the fist.
+	Hand = { names = { "RightHand", "Right Arm" }, axis = "X", usual = 1, spot = function(size)
+		return CFrame.new(0, -size.Y / 2 - 0.1, -size.Z / 2 - 0.3)
+	end },
 }
 
--- Puts these looks ({ [slot name] = artifact id }) on a character, in place of any it had.
+-- The avatar's own things that would poke through, by what is worn instead.
+local HIDES = { Hat = { "Hat" }, Head = { "Hat" }, Face = { "Face" }, Back = { "Back" }, Outfit = { "TShirt", "Shirt", "Pants", "Jacket", "Sweater", "Shorts", "LeftShoe", "RightShoe", "DressSkirt", "Front", "Waist" } }
+
+local function hideOwn(character, worn)
+	local hidden = {}
+	for slot, kinds in HIDES do
+		for _, kind in if worn[slot] then kinds else {} do
+			hidden[kind] = true
+		end
+	end
+	for _, item in character:GetChildren() do
+		local handle = item:IsA("Accessory") and item:FindFirstChild("Handle")
+		if handle then
+			local hide = hidden[item.AccessoryType.Name] == true
+			if hide and not item:GetAttribute("OwnTransparency") then
+				item:SetAttribute("OwnTransparency", handle.Transparency)
+				handle.Transparency = 1
+			elseif not hide and item:GetAttribute("OwnTransparency") then
+				handle.Transparency = item:GetAttribute("OwnTransparency")
+				item:SetAttribute("OwnTransparency", nil)
+			end
+		end
+	end
+end
+
+local function attach(folder, body, part, offset)
+	part.CFrame = body.CFrame * offset
+	local weld = Instance.new("Weld")
+	weld.Part0 = body
+	weld.Part1 = part
+	weld.C0 = offset
+	weld.Parent = part
+	part.Parent = folder
+end
+
+-- Puts these looks ({ [slot name] = artifact or accessory id }) on a character, in place of any it had.
 function ArtifactModels.dress(character, worn)
 	local old = character:FindFirstChild("Artifacts")
 	if old then
 		old:Destroy()
 	end
-	-- The avatar's own hats would poke through.
-	for _, item in character:GetChildren() do
-		local handle = item:IsA("Accessory") and item.AccessoryType == Enum.AccessoryType.Hat and item:FindFirstChild("Handle")
-		if handle then
-			handle.Transparency = if worn.Hat then 1 else 0
-		end
-	end
+	hideOwn(character, worn)
 	local folder = Instance.new("Folder")
 	folder.Name = "Artifacts"
 	for slot, id in worn do
+		for _, entry in AccessoryLooks.Outfits[id] or {} do
+			local body = character:FindFirstChild(entry[1])
+			for _, piece in if body then entry[4](body.Size) else {} do
+				attach(folder, body, shape(piece, 1), piece.at)
+			end
+		end
 		local place, body = PLACES[slot], nil
-		for _, name in place.names do
+		for _, name in if place then place.names else {} do
 			body = body or character:FindFirstChild(name)
 		end
 		if body then
 			-- The older head is a wide block that only looks round, so it counts as ordinary.
-			local scale = if slot == "Hat" and body.Size.X > 1.5 then 1 else math.clamp(body.Size[place.axis] / place.usual, 0.6, 1.8)
+			local scale = if body.Name == "Head" and body.Size.X > 1.5 then 1 else math.clamp(body.Size[place.axis] / place.usual, 0.6, 1.8)
+			local spot, joints = place.spot(body.Size), {}
 			for _, piece in ArtifactModels.build(id, scale) do
-				piece.part.CFrame = body.CFrame * place.spot(body.Size) * piece.frame
-				local weld = Instance.new("Weld")
-				weld.Part0 = body
-				weld.Part1 = piece.part
-				weld.C0 = place.spot(body.Size) * piece.frame
-				weld.Parent = piece.part
-				piece.part.Parent = folder
+				if piece.wing then
+					-- Every feather hangs on one unseen block per wing, so that clients can beat it (see Wings).
+					if not joints[piece.wing] then
+						local joint = shape({ size = Vector3.one * 0.2, color = Color3.new() }, 1)
+						joint.Name = if piece.wing == 1 then "RightWing" else "LeftWing"
+						joint.Transparency = 1
+						attach(folder, body, joint, spot)
+						joint:SetAttribute("Rest", spot) -- where the beat swings around
+						joints[piece.wing] = joint
+					end
+					attach(folder, joints[piece.wing], piece.part, piece.frame)
+				else
+					attach(folder, body, piece.part, spot * piece.frame)
+				end
 			end
 		end
 	end

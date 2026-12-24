@@ -325,6 +325,33 @@ creature(creatures, "Phoenix", "Galaxy Inferno Phoenix", { ["56d8f5"] = "d0401c"
 creature(creatures, "Lava Dragon", "Frost Young Lava Dragon", { ["79f1f1"] = "5a2320", ["909bb8"] = "c8461e", ["85b7cc"] = "2e1a1a", ["80ffff"] = "ff8a2a", ["7e88a2"] = "e0c090", ["cbe7f7"] = "e8dcb8", ["5a98e0"] = "ff5a1e" }, { Size = 1.2 })
 creature(creatures, "Infernal Dragon", "Frost Cosmic Dragon God Boss", { ["78f0f0"] = "3a1a1e", ["6cd8d8"] = "8a1f1c", ["80ffff"] = "c8361e", ["8f9bb8"] = "1f1214", ["85b7cc"] = "e8a030", ["f0f8ff"] = "ffd24a", ["cbe7f7"] = "ffae3a", ["5b9ae4"] = "ff5a1e", ["79f2f2"] = "ff8a2a", ["5792d9"] = "e0502a", ["30e0ff"] = "fff0a0" }, { Size = 1.9 })
 
+-- Vac pets for the shop.
+creature(creatures, "Gilded Macaw", "Sunset Hyacinth Macaw", { ["f99146"] = "1f6f78", ["f18c43"] = "d9a02c", ["f79045"] = "2a2430", ["f27996"] = "3a2f2a", ["f6d04a"] = "ffe08a", ["ffc940"] = "3a2f2a" }, { Drop = { "Fruit", "FruitLeaf", "Flower", "FlowerMid" }, Eyes = "ffd23d", Brow = "174f56" })
+creature(creatures, "Fortune Nekomata", "Toxic Nekomata", { ["f6f2ec"] = "2f2838", ["673380"] = "4e3b5e", ["4a2e66"] = "b0506e", ["f3f725"] = "ffc93c", ["2e9959"] = "ffd86a" }, { Eyes = "ffd23d", Brow = "1d1824" })
+creature(creatures, "Hoard Crab", "Glow Treasure Hermit Crab Boss", { ["24f2f2"] = "b5482e", ["20d8d8"] = "6e251c", ["ac4cd9"] = "d8a02c", ["54468c"] = "8a5a1c", ["a5d3ec"] = "f0c860", ["a4d1ea"] = "4fd0e8", ["a1cde6"] = "e8506a", ["395180"] = "7a2a20", ["4c407f"] = "3a1c18" }, { Eyes = "ffe08a", Brow = "6e251c" })
+creature(creatures, "Golden Qilin", "Galaxy Qilin Fawn", { ["382561"] = "c98a24", ["ec6ad7"] = "2f9a86", ["e969d5"] = "f2e8d4", ["3c2767"] = "8a5a1c", ["55d6f2"] = "3a2410" }, { Eyes = "6ff0d0", Brow = "8a5a1c" })
+
+-- The helpers that only fetch money, and the pets for speed and cooldowns.
+local GOLD, RUBY = "ffce54", "e0405a"
+-- high and ahead lead from the neck to the top of the head.
+local function crown(high, ahead, wide)
+	return function(add)
+		for side = 0, 3 do
+			local turn = CFrame.new(0, high, -ahead) * CFrame.Angles(0, side * math.pi / 2, 0)
+			add("Head", "Crown", Vector3.new(1.12, 0.3, 0.14) * wide, turn * CFrame.new(0, 0, -wide / 2), GOLD)
+			add("Head", "CrownPoint", Vector3.new(0.24, 0.6, 0.24) * wide, turn * CFrame.new(-wide / 2, 0.24 * wide, -wide / 2), GOLD)
+			add("Head", "CrownGem", Vector3.new(0.24, 0.24, 0.08) * wide, turn * CFrame.new(0, 0.02, -wide * 0.6), RUBY)
+		end
+	end
+end
+creature(creatures, "Piggy", "Pastel Teacup Piglet", { ["ffb8d6"] = "ff8fb0", ["aaf2cf"] = "c25a7c", ["d7b4fa"] = "ffce54", ["ffeba6"] = "fff0b0" })
+creature(creatures, "Turbo Otter", "Glow River Otter", { ["24f1f1"] = "3aa8f0", ["26ffff"] = "e8f6ff", ["22e2e2"] = "2470c8", ["ac4cd9"] = "ffce54", ["54468c"] = "e0a030" })
+creature(creatures, "Royal Lion", "Galaxy Snow Lion Cub", { ["f2f0ec"] = "f0c060", ["fff48c"] = "a04a24", ["4d5099"] = "fff0cc", ["382561"] = "fff0cc", ["eb6ad6"] = "7a3420" }, { Extra = crown(1.55, 0.4, 1.1) })
+creature(creatures, "Royal Star Dragon", "Frost Young Star Dragon", { ["8f9bb8"] = "f4ecdc", ["85b7cc"] = "ffce54", ["8e99b6"] = "d8a83c", ["919dba"] = "ffe08a", ["f0f8ff"] = "9ae8ff", ["cbe7f7"] = "c08a2c" }, { Extra = crown(0.4, 0.15, 0.42) })
+creature(creatures, "Storm Jaguar", "Sunset Jaguar", { ["ffc940"] = "2c3a64", ["be68b5"] = "7ff0ff", ["c16ab8"] = "a8c4ec", ["f79045"] = "5ce0ff", ["f0be3c"] = "2c3a64" }, { Drop = { "CrownVine", "CrownLeaf", "CrownFlower" }, Eyes = "9cf6ff", Brow = "18203c" })
+creature(creatures, "Clockwork Drake", "Frost Gear Drake", { ["909cb9"] = "a8683a", ["7b859e"] = "5c3a26", ["85b7cc"] = "e8d0a0", ["cae7f7"] = "ffce54", ["d1eeff"] = "ffe08a", ["30e0ff"] = "5cffd0" })
+creature(creatures, "Hourglass Owl", "Toxic Ghost Owl", { ["f2f4f8"] = "4a3a7c", ["5fd12a"] = "e0b050", ["f4f4f4"] = "efe4ff", ["673380"] = "f4d890", ["f3f725"] = "ffb040" }, { Eyes = "8af0ff", Brow = "2c2050" })
+
 -- Companions, from the tests/build-*.luau files.
 for _, file in { "Pirate", "Fighters", "Mages", "Outriders", "Luminaries", "Ascended" } do
 	for _, companion in roblox.deserializeModel(fs.readFile("assets/" .. file .. ".rbxm")) do

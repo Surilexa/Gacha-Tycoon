@@ -3,6 +3,7 @@
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
+local Debuffs = require(script.Parent.Debuffs)
 local Followers = require(script.Parent.Followers)
 local Rig = require(script.Parent.Rig)
 
@@ -19,6 +20,7 @@ local frame = 0
 local function add(body)
 	if body:GetAttribute("Model") and not shown[body] then
 		shown[body] = { last = body.Position, heading = math.random() * math.pi * 2, speed = 0, wait = 0, offset = math.random(0, 2) }
+		Debuffs.watch(body)
 	end
 end
 

@@ -3,14 +3,17 @@
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
+local Formulas = require(game:GetService("ReplicatedStorage").Shared.Formulas)
 local Arenas = require(script.Parent.Arenas)
+local Battle = require(script.Parent.Battle)
 local Drops = require(script.Parent.Drops)
 local Profiles = require(script.Parent.Profiles)
+local Shop = require(script.Parent.Shop)
 
 local DevTools = { actions = {} }
 
 function DevTools.allowed(player)
-	if RunService:IsStudio() or table.find(GameConfig.DevUserIds, player.UserId) then
+	if GameConfig.TestBuild or RunService:IsStudio() or table.find(GameConfig.DevUserIds, player.UserId) then
 		return true
 	end
 	return game.CreatorType == Enum.CreatorType.User and game.CreatorId == player.UserId
@@ -32,6 +35,12 @@ end
 
 function DevTools.actions.devCash(_, profile)
 	profile.infiniteCash = not profile.infiniteCash
+	return true
+end
+
+function DevTools.actions.devUltimates(player, profile)
+	profile.endlessUltimates = not profile.endlessUltimates
+	Battle.setEndless(player, profile.endlessUltimates)
 	return true
 end
 
@@ -72,7 +81,33 @@ function DevTools.actions.devUnlockAll(_, profile)
 		data.companions[companion.Id] = data.companions[companion.Id] or { level = 1, dupes = 0 }
 	end
 	for _, gear in GameConfig.Gear do
-		data.gear[gear.Id] = (data.gear[gear.Id] or 0) + 1
+		Formulas.addGear(data, gear.Id)
+	end
+	return true
+end
+
+-- Opens the whole game at once: every zone, slot, hero, ability, item and shop purchase, and plenty of everything to spend.
+function DevTools.actions.devEverything(player, profile)
+	local data = profile.data
+	DevTools.actions.devUnlockAll(player, profile)
+	DevTools.actions.devArtifacts(player, profile)
+	local highest = 1
+	for _, level in GameConfig.AbilityLevels do
+		highest = math.max(highest, level)
+	end
+	for _, owned in data.companions do
+		owned.level = math.max(owned.level, highest)
+	end
+	data.zone, data.best = GameConfig.MaxZone, GameConfig.MaxZone
+	data.slots, data.magnet = #GameConfig.Slots, #GameConfig.MagnetPet
+	data.level = math.max(data.level, 500)
+	for name, least in { tickets = 100, golden = 100, coins = 1e6, essence = 1e6, dust = 1e6 } do
+		data[name] = math.max(data[name], least)
+	end
+	for _, item in GameConfig.Shop do
+		if not data.passes[item.Id] then
+			Shop.try(data, item.Id)
+		end
 	end
 	return true
 end
@@ -96,6 +131,25 @@ function DevTools.actions.devArtifacts(_, profile)
 	for _, artifact in GameConfig.Artifacts do
 		profile.data.artifacts.owned[artifact.Id] = true
 	end
+	for _, accessory in GameConfig.Accessories do
+		profile.data.accessories.owned[accessory.Id] = true
+	end
+	return true
+end
+
+DevTools.onChest = nil -- set by Main: function(player)
+function DevTools.actions.devChest(player)
+	DevTools.onChest(player)
+	return true
+end
+
+function DevTools.actions.devShop(_, profile, id)
+	return Shop.try(profile.data, id)
+end
+
+-- The next login reward can be claimed right away.
+function DevTools.actions.devLogin(_, profile)
+	profile.data.login.last = 0
 	return true
 end
 
@@ -114,9 +168,9 @@ end
 
 function DevTools.actions.devReset(player, profile)
 	-- Keep receipts, so a past purchase can never be granted a second time.
-	local receipts = profile.data.receipts
+	local receipts, passes = profile.data.receipts, profile.data.passes
 	profile.data = Profiles.newData()
-	profile.data.receipts = receipts
+	profile.data.receipts, profile.data.passes = receipts, passes
 	profile.infiniteCash = false
 	Drops.forget(player)
 	Arenas.enter(player, 1)

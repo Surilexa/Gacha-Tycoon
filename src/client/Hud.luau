@@ -18,18 +18,31 @@ local make, text, frame = Theme.make, Theme.text, Theme.frame
 local CENTER = Enum.TextXAlignment.Center
 local TEAM_WIDTH = 206
 local CARD_HEIGHT = 48
-local ICON = 58
+local ICON = 50
+local STEP = 52 -- from one icon to the next
+local ARROW = 30 -- the room for the arrow that folds the buttons at the top
+local MARGIN = 14 -- between the icons and the edge of the screen
+local WALLET = 350 -- how wide the money and level at the top are
+local BANNER_SECONDS = 2.2 -- the name of an ultimate is gone after this, however long the ultimate lasts
+local MENU_KEYS = { [Enum.KeyCode.M] = "Zones", [Enum.KeyCode.P] = "Profile" }
 local ULTIMATE_KEYS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four }
 
 local Hud = {}
-local cashLabel, cashPop, levelLabel, xpLabel, xpFill, autoButton
-local autoUltimate, banner, veil
-local bossBar, bossName, bossFill
+local BADGE, BADGE_AT = 44, UDim2.fromOffset(142, -4) -- the level badge is a little taller than the bar it sits on
+local cashLabel, cashPop, levelBadge, xpLabel, xpFill, autoButton
+local autoUltimate, attackButton, banner, veil
+local wallet, strip, foldArrow
+local folded = false -- the menu buttons at the top are put away
+local bossBar, bossName, bossFill, bossClock
 local cards = {}
 local charges = {} -- [companion id] = progress towards its next cast, from 0 to 1. Only for show: the server decides.
 local charging = {} -- [companion id] = how much that grows per second of fighting
 local levels = {} -- [companion id] = its level
+local cooldowns = {} -- [companion id] = the cooldown reduction from its equipment
+local tempos = {} -- and their extra combat speed
+local bannerId = 0
 local ultimateAt = {} -- [companion id] = when its ultimate is ready
+local buttons = {} -- [menu name] = its button
 local badges = {} -- { area = function or menu name, mark = the red badge }
 local shownCash, realCash = 0, 0
 
@@ -57,18 +70,20 @@ local function makeCard(index, actions)
 	-- Fills up until the big ability fires.
 	card.charge = frame(Theme.Text, UDim2.new(), UDim2.fromScale(0, 1), { Theme.round() })
 	card.gauge = frame(Theme.Night, UDim2.new(0, 50, 1, -6), UDim2.new(1, -58, 0, 3), { Theme.round(), card.charge }, { Name = "Charge" })
+	-- Only for heroes who fill something with their attacks, such as rage, souls or rhythm.
+	card.filled = frame(Theme.Text, UDim2.new(), UDim2.fromScale(0, 1), { Theme.round() })
+	card.gaugeBar = frame(Theme.Night, UDim2.new(0, 50, 1, -10), UDim2.new(1, -58, 0, 3), { Theme.round(), card.filled }, { Name = "Gauge", Visible = false })
 	-- One small square per equipment slot, lit in the colour of the piece worn there.
 	card.slots = {}
 	local slotRow = frame(Theme.Night, UDim2.fromOffset(136, 23), UDim2.fromOffset(66, 16), nil, { BackgroundTransparency = 1 })
 	for slotIndex, slot in GameConfig.GearSlots do
-		card.slots[slot.Name] = frame(Theme.Night, UDim2.fromOffset((slotIndex - 1) * 16, 0), UDim2.fromOffset(15, 15), {
-			Theme.corner(4),
+		card.slots[slot.Name] = frame(Theme.Night, UDim2.fromOffset((slotIndex - 1) * 11, 2), UDim2.fromOffset(10, 13), {
+			Theme.corner(3),
 			Theme.stroke(Theme.Text, 1, 0.75),
-			text(slot.Icon, 10, Theme.Text, UDim2.new(), UDim2.fromScale(1, 1), { Name = "Icon", TextXAlignment = CENTER }),
-		}, { Parent = slotRow })
+					}, { Parent = slotRow })
 	end
 	card.details = make("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, {
-		card.backdrop, card.portrait, card.name, card.level, card.damage, slotRow, card.stars, card.gauge,
+		card.backdrop, card.portrait, card.name, card.level, card.damage, slotRow, card.stars, card.gauge, card.gaugeBar,
 	})
 	-- The ultimate: a countdown, then a button that uses it. The number is its key on the keyboard.
 	card.ultimateLabel = text("", 14, Theme.Text, UDim2.new(), UDim2.fromScale(1, 1), { Font = Theme.Black, TextXAlignment = CENTER })
@@ -178,16 +193,31 @@ local function drawCard(card, state)
 	card.level.Text = "Lv. " .. owned.level
 	card.stars.Text = string.rep("★", Formulas.stars(owned.dupes))
 	local cast = Formulas.ability(id, 2, owned.level)
-	local speed = Formulas.companionStats(id, owned, state).speed
-	charging[id] = cast and speed * Formulas.chargePerAttack(id, 2, owned.level, speed)
+	local stats = Formulas.companionStats(id, owned, state)
+	cooldowns[id], tempos[id] = stats.cooldown, stats.tempo
+	charging[id] = cast and stats.speed * Formulas.chargePerAttack(id, 2, owned.level, stats.speed, stats.cooldown, stats.tempo)
 	card.gauge.Visible = cast ~= nil
+	local trait, attribute = Formulas.gauge(id)
+	card.gaugeBar.Visible, card.attribute = trait ~= nil, attribute
+	if trait then
+		card.filled.BackgroundColor3 = GameConfig.Keywords[trait.Keyword].Color
+	end
 	card.glow = companion.Glow or Theme.Gold
 	card.charge.BackgroundColor3 = card.glow
-	card.damage.Text = "DPS " .. Formulas.short(Formulas.companionDps(id, owned, state))
+	card.damage.Text = "DPS " .. Formulas.short(stats.dps)
 	for slotName, square in card.slots do
 		local gearId = owned.gear and owned.gear[slotName]
-		square.BackgroundColor3 = if gearId then Theme.rarityColor(Formulas.getGear(gearId).Rarity):Lerp(Theme.Night, 0.25) else Theme.Night
-		square.Icon.TextTransparency = if gearId then 0 else 0.65
+		local gear = if gearId then Formulas.getGear(gearId) else nil
+		local color = if gear then Theme.rarityColor(gear.Rarity):Lerp(Theme.Night, 0.45) else Theme.Night
+		square.BackgroundColor3 = color
+		-- Too small for the piece itself, so it shows the sign of its stat.
+		if square:GetAttribute("Gear") ~= gearId then
+			square:SetAttribute("Gear", gearId)
+			Theme.clear(square)
+			if gear then
+				Theme.statSign(gear.Stat, UDim2.fromOffset(0.5, 2), 9, color, Theme.Text).Parent = square
+			end
+		end
 	end
 end
 
@@ -218,7 +248,13 @@ function Hud.renderNotices()
 end
 
 function Hud.render(state)
-	levelLabel.Text = tostring(state.level)
+	if levelBadge.Level.Text ~= tostring(state.level) then
+		levelBadge:Destroy()
+		levelBadge = Theme.levelBadge(state.level, BADGE_AT, BADGE)
+		levelBadge.Parent = wallet
+		local color = Theme.rarityColor((Formulas.levelBadge(state.level)))
+		xpFill.UIGradient.Color = ColorSequence.new(color:Lerp(Theme.Night, 0.35), color)
+	end
 	for _, card in cards do
 		drawCard(card, state)
 	end
@@ -230,7 +266,11 @@ function Hud.render(state)
 	local on = state.settings.autoUltimate
 	autoUltimate.Visible = any
 	autoUltimate.BackgroundColor3 = if on then Theme.Accent else Theme.Off
-	autoUltimate.Label.Text = if on then "Auto ultimates: On" else "Auto ultimates: Off"
+	autoUltimate.Label.Text = if on then "Auto ULT: On" else "Auto ULT: Off"
+	-- Alone in its row until there are ultimates.
+	attackButton.Size = UDim2.new(if any then 0.5 else 1, if any then -3 else 0, 1, 0)
+	attackButton.BackgroundColor3 = if state.settings.hold then Theme.Off else Theme.Good
+	attackButton.Label.Text = (if state.settings.hold then "✋ Attack: Off" else "⚔️ Attack: On") .. (if any then "" else "   [F]")
 	Hud.renderNotices() -- cards may now show different companions
 end
 
@@ -243,7 +283,7 @@ end
 function Hud.ultimate(id)
 	local companion = Formulas.getCompanion(id)
 	local glow = companion.Glow or Theme.Gold
-	ultimateAt[id] = os.clock() + Formulas.every(id, 3, levels[id] or 1)
+	ultimateAt[id] = os.clock() + Formulas.every(id, 3, levels[id] or 1, cooldowns[id], tempos[id])
 	Theme.clear(banner.Face)
 	Theme.portrait(id, UDim2.new(), UDim2.fromScale(1, 1)).Parent = banner.Face
 	local ability = Formulas.abilities(id)[3]
@@ -256,10 +296,13 @@ function Hud.ultimate(id)
 	veil.BackgroundColor3 = glow
 	veil.BackgroundTransparency = 0.82
 	TweenService:Create(banner, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0.3, 0) }):Play()
-	TweenService:Create(veil, TweenInfo.new(ability.Length), { BackgroundTransparency = 1 }):Play()
+	local seconds = math.min(ability.Length, BANNER_SECONDS)
+	bannerId += 1
+	local mine = bannerId
+	TweenService:Create(veil, TweenInfo.new(seconds), { BackgroundTransparency = 1 }):Play()
 	banner:SetAttribute("Shown", id)
-	task.delay(ability.Length, function()
-		if banner:GetAttribute("Shown") == id then
+	task.delay(seconds, function()
+		if bannerId == mine then
 			banner.Visible = false
 		end
 	end)
@@ -287,19 +330,22 @@ local function updateCharges(delta)
 			charges[id] = math.min((charges[id] or 0) + (if fighting then delta * charging[id] else 0), 1)
 			card.charge.Size = UDim2.fromScale(charges[id], 1)
 		end
+		if card.gaugeBar.Visible then
+			card.filled.Size = UDim2.fromScale(Players.LocalPlayer:GetAttribute(card.attribute) or 0, 1)
+		end
 	end
 end
 
 local function buildWallet(parent, top)
 	cashLabel = text("$0", 19, Theme.Gold, UDim2.fromOffset(42, 0), UDim2.fromOffset(100, 36), { Font = Theme.Black })
 	cashPop = make("UIScale", { Parent = cashLabel })
-	levelLabel = text("1", 13, Theme.Text, UDim2.new(), UDim2.fromScale(1, 1), { Font = Theme.Black, TextXAlignment = CENTER })
+	levelBadge = Theme.levelBadge(1, BADGE_AT, BADGE)
 	xpLabel = text("Loading", 10, Theme.Text, UDim2.new(), UDim2.fromScale(1, 1), { Font = Theme.Bold, TextXAlignment = CENTER, ZIndex = 3 })
 	xpFill = frame(Color3.new(1, 1, 1), UDim2.new(), UDim2.fromScale(0, 1), {
 		Theme.round(),
-		make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(96, 92, 255), Color3.fromRGB(206, 96, 255)) }),
+		make("UIGradient", { Color = ColorSequence.new(Theme.rarityColor("Common"):Lerp(Theme.Night, 0.35), Theme.rarityColor("Common")) }),
 	})
-	frame(Theme.Night, UDim2.new(0.5, 0, 0, 8 + top), UDim2.fromOffset(350, 36), {
+	wallet = frame(Theme.Night, UDim2.new(0.5, 0, 0, 8 + top), UDim2.fromOffset(WALLET, 36), {
 		Theme.round(),
 		Theme.stroke(Theme.Gold, 1, 0.65),
 		frame(Theme.Gold, UDim2.fromOffset(8, 6), UDim2.fromOffset(24, 24), {
@@ -308,18 +354,21 @@ local function buildWallet(parent, top)
 			text("$", 15, Color3.fromRGB(120, 76, 10), UDim2.new(), UDim2.fromScale(1, 1), { Font = Theme.Black, TextXAlignment = CENTER }),
 		}),
 		cashLabel,
-		frame(Theme.Accent, UDim2.fromOffset(148, 6), UDim2.fromOffset(28, 24), { Theme.corner(8), Theme.shade(0.3), levelLabel }),
-		frame(Theme.Row, UDim2.fromOffset(182, 11), UDim2.fromOffset(154, 14), { Theme.round(), xpFill, xpLabel }),
+		levelBadge,
+		frame(Theme.Row, UDim2.fromOffset(192, 11), UDim2.fromOffset(146, 14), { Theme.round(), xpFill, xpLabel }),
 	}, { Name = "Wallet", AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 0.15, Parent = parent })
 end
 
 local function buildBossBar(parent, top)
 	bossName = text("", 13, Theme.Text, UDim2.fromOffset(0, 3), UDim2.new(1, 0, 0, 16), { Font = Theme.Black, TextXAlignment = CENTER })
+	bossClock = text("", 18, Theme.Gold, UDim2.fromOffset(-86, 0), UDim2.new(0, 80, 1, 0), { Name = "Clock", Font = Theme.Black, TextXAlignment = CENTER, BackgroundColor3 = Theme.Night, BackgroundTransparency = 0.15, Visible = false })
+	Theme.corner(12).Parent = bossClock
 	bossFill = frame(Color3.fromRGB(236, 60, 80), UDim2.new(), UDim2.fromScale(1, 1), { Theme.round(), Theme.shade(0.3) })
 	bossBar = frame(Theme.Night, UDim2.new(0.5, 0, 0, 52 + top), UDim2.fromOffset(350, 38), {
 		Theme.corner(12),
 		Theme.stroke(Color3.fromRGB(236, 60, 80), 1.5, 0.3),
 		bossName,
+		bossClock,
 		frame(Theme.Row, UDim2.fromOffset(12, 22), UDim2.new(1, -24, 0, 10), { Theme.round(), bossFill }),
 	}, { Name = "BossBar", AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 0.15, Visible = false, Parent = parent })
 end
@@ -331,7 +380,10 @@ local function updateBossBar()
 	local title = body and body:GetAttribute("Boss")
 	bossBar.Visible = title ~= nil
 	if title then
-		local health = body:GetAttribute("Health")
+		local health, left = body:GetAttribute("Health"), body:GetAttribute("TimeLeft")
+		bossClock.Visible = left ~= nil
+		bossClock.Text = string.format("⏱ %d:%02d", (left or 0) // 60, (left or 0) % 60)
+		bossClock.TextColor3 = if (left or 99) <= 10 then Theme.Danger else Theme.Gold
 		bossName.Text = string.format("👑 %s   Lv. %d   %s / %s", title, body:GetAttribute("Level"), Formulas.short(math.ceil(health * body:GetAttribute("MaxHealth"))), Formulas.short(body:GetAttribute("MaxHealth")))
 		bossFill.Size = UDim2.fromScale(health, 1)
 	end
@@ -339,7 +391,8 @@ end
 
 -- icon is an emoji or a list of shapes from Icons.
 -- The icon is the button: no box behind it, just a small caption and a grow on hover.
-local function iconButton(name, icon, position, onClick)
+-- One round menu button; key is the keyboard key that does the same, if there is one.
+local function iconButton(name, icon, position, onClick, key)
 	local grow = make("UIScale", {})
 	local face = text(if type(icon) == "string" then icon else "", 36, Theme.Text, UDim2.fromScale(0.5, 0), UDim2.fromOffset(ICON, 42), { Name = "Icon", AnchorPoint = Vector2.new(0.5, 0), TextXAlignment = CENTER })
 	grow.Parent = face
@@ -354,7 +407,7 @@ local function iconButton(name, icon, position, onClick)
 		Size = UDim2.fromOffset(ICON, 58),
 	}, {
 		face,
-		text(name, 10, Theme.Text, UDim2.fromOffset(-6, 42), UDim2.new(1, 12, 0, 14), { Font = Theme.Bold, TextXAlignment = CENTER, TextStrokeTransparency = 0.3 }),
+		text(if key then name .. " [" .. key .. "]" else name, 10, Theme.Text, UDim2.fromOffset(-6, 42), UDim2.new(1, 12, 0, 14), { Font = Theme.Bold, TextXAlignment = CENTER, TextStrokeTransparency = 0.3 }),
 	})
 	button.MouseEnter:Connect(function()
 		TweenService:Create(grow, TweenInfo.new(0.12), { Scale = 1.18 }):Play()
@@ -363,8 +416,26 @@ local function iconButton(name, icon, position, onClick)
 		TweenService:Create(grow, TweenInfo.new(0.15), { Scale = 1 }):Play()
 	end)
 	button.Activated:Connect(onClick)
+	buttons[name] = button
 	badge(button, UDim2.fromOffset(ICON - 8, 8), name)
 	return button
+end
+
+-- The button of a menu, for things that fly there.
+function Hud.button(name)
+	return buttons[name]
+end
+
+-- The money and level sit in the middle, and move aside when the menu buttons need that room. width is the screen's and
+-- scale the size of the pieces on it. Without them, the last ones are used.
+local screenWidth, screenScale = 1920, 1
+function Hud.fit(width, scale)
+	screenWidth, screenScale = width or screenWidth, scale or screenScale
+	local free = screenWidth - (MARGIN + (strip.Size.X.Offset + 10 + WALLET / 2) * screenScale)
+	local shift = math.min(free - screenWidth / 2, 0)
+	for _, piece in { wallet, bossBar } do
+		piece.Position = UDim2.new(0.5, shift, piece.Position.Y.Scale, piece.Position.Y.Offset)
+	end
 end
 
 function Hud.build(parent, actions)
@@ -401,13 +472,24 @@ function Hud.build(parent, actions)
 	autoButton.Visible = false
 	autoButton.Parent = column
 
-	autoUltimate = Theme.button("", Theme.Accent, UDim2.new(), UDim2.new(1, 0, 0, 24), function()
+	-- What the team does by itself: pick fights, and use ultimates.
+	local orders = make("Frame", { Name = "Orders", LayoutOrder = -1, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 26), Parent = column })
+	attackButton = Theme.button("", Theme.Good, UDim2.new(), UDim2.fromScale(1, 1), actions.toggleAttack)
+	attackButton.Name = "Attack"
+	attackButton.Label.TextSize = 12
+	attackButton.Parent = orders
+	autoUltimate = Theme.button("", Theme.Accent, UDim2.new(0.5, 3, 0, 0), UDim2.new(0.5, -3, 1, 0), function()
 		actions.request("autoUltimate")
 	end)
-	autoUltimate.LayoutOrder = -1
+	autoUltimate.Label.TextSize = 12
 	autoUltimate.Visible = false
-	autoUltimate.Parent = column
+	autoUltimate.Parent = orders
 	UserInputService.InputBegan:Connect(function(input, typing)
+		if not typing and input.KeyCode == Enum.KeyCode.F then
+			actions.toggleAttack()
+		elseif not typing and MENU_KEYS[input.KeyCode] then
+			actions.openMenu(MENU_KEYS[input.KeyCode])
+		end
 		local card = not typing and cards[table.find(ULTIMATE_KEYS, input.KeyCode)]
 		if card and card.id and card.ultimate.Visible then
 			actions.request("ultimate", card.id)
@@ -424,34 +506,57 @@ function Hud.build(parent, actions)
 	}, { Name = "UltimateBanner", AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 0.12, Visible = false, Parent = parent })
 
 	local menus = {
-		{ "Companions", "🐾" }, { "Gacha", "⭐" }, { "Forge", Icons.Anvil() }, { "Upgrades", Icons.Upgrade() }, { "Rebirth", "🌀" }, { "Group", "👥" },
+		{ "Companions", Icons.Sign("Heroes") }, { "Pets", Icons.Sign("Dragon") }, { "Gacha", Icons.Sign("Wish") }, { "Forge", Icons.Anvil() }, { "Upgrades", Icons.Upgrade() }, { "Rebirth", "🌀" }, { "Group", "👥" },
 	}
-	local strip = make("Frame", {
+	-- The arrow at the end puts the other buttons away and brings them back.
+	local open = make("Frame", { Name = "Buttons", BackgroundTransparency = 1, Size = UDim2.new(1, -ARROW, 1, 0) })
+	for index, menu in menus do
+		iconButton(menu[1], menu[2], UDim2.fromOffset((index - 1) * STEP, 0), function()
+			actions.openMenu(menu[1])
+		end).Parent = open
+	end
+	foldArrow = Theme.button("›", Theme.Night, UDim2.new(1, -ARROW + 6, 0, 6), UDim2.fromOffset(ARROW - 6, 36), function()
+		folded = not folded
+		open.Visible = not folded
+		foldArrow.Label.Text = if folded then "‹" else "›"
+		strip.Size = UDim2.fromOffset(if folded then ARROW else #menus * STEP + ARROW, 58)
+		Hud.fit()
+		Hud.renderNotices()
+	end)
+	foldArrow.Name = "Fold"
+	foldArrow.Label.TextSize = 24
+	foldArrow.BackgroundTransparency = 0.15
+	-- Marks on hidden buttons show on the arrow.
+	badge(foldArrow, UDim2.fromOffset(2, 0), function()
+		for _, menu in menus do
+			if folded and Notices.has(menu[1]) then
+				return menu[1]
+			end
+		end
+		return nil
+	end)
+	strip = make("Frame", {
 		Name = "MenuIcons",
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -14, 0, 6 + top),
-		Size = UDim2.fromOffset(#menus * 66 - 8, 58),
+		Position = UDim2.new(1, -MARGIN, 0, 6 + top),
+		Size = UDim2.fromOffset(#menus * STEP + ARROW, 58),
 		BackgroundTransparency = 1,
 		Parent = parent,
-	})
-	for index, menu in menus do
-		iconButton(menu[1], menu[2], UDim2.fromOffset((index - 1) * 66, 0), function()
-			actions.openMenu(menu[1])
-		end).Parent = strip
-	end
-	local side = { { "Profile", "🏆" }, { "Artifacts", "👑" }, { "Zones", "🗺️" } }
+	}, { open, foldArrow })
+	local side = { { "Shop", Icons.Bag() }, { "Profile", { Theme.face(Players.LocalPlayer.UserId, 42) }, "P" }, { "Artifacts", Icons.Necklace() }, { "Rewards", "🎁" }, { "Zones", Icons.Island(), "M" } }
+	-- In the corner, or on phones in the middle, clear of the thumbstick on the left and the jump button on the right.
 	local corner = make("Frame", {
 		Name = "CornerIcons",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -14, 1, -12),
-		Size = UDim2.fromOffset(#side * 66 - 8, 58),
+		AnchorPoint = Vector2.new(if touch then 0.5 else 1, 1),
+		Position = if touch then UDim2.new(0.5, 0, 1, -8) else UDim2.new(1, -14, 1, -12),
+		Size = UDim2.fromOffset(#side * STEP, 58),
 		BackgroundTransparency = 1,
 		Parent = parent,
 	})
 	for index, menu in side do
-		iconButton(menu[1], menu[2], UDim2.fromOffset((index - 1) * 66, 0), function()
+		iconButton(menu[1], menu[2], UDim2.fromOffset((index - 1) * STEP, 0), function()
 			actions.openMenu(menu[1])
-		end).Parent = corner
+		end, if touch then nil else menu[3]).Parent = corner
 	end
 
 	RunService.RenderStepped:Connect(function(delta)

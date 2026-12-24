@@ -12,7 +12,7 @@ local hex = Character.hex
 local sin, pi = math.sin, math.pi
 local INK, WHITE = hex("1d1820"), hex("ffffff")
 local figure, face, calm, with = Figure.new, Figure.face, Figure.calm, Figure.with
-local chop, sweep, thrust, punches = Moves.chop, Moves.sweep, Moves.thrust, Moves.punches
+local chop, thrust, punches = Moves.chop, Moves.thrust, Moves.punches
 local SHOULDER, LOWERED, UPRIGHT, GUARD = Figure.SHOULDER, Figure.LOWERED, Figure.UPRIGHT, Figure.GUARD
 local fighters = {}
 
@@ -89,6 +89,7 @@ do
 	for step = 0, 5 do
 		f:add("Weapon", "Chain", if step % 2 == 0 then 0.08 else 0.2, 0.26, if step % 2 == 0 then 0.2 else 0.08, x, 4.5 - step * 0.2, 0.26 + step * 0.1, GHOST, { -26, 0, 0 }, "neon")
 	end
+	Figure.turnWeapon(f)
 	calm(f, SHOULDER, -10)
 	chop(f)
 	table.insert(fighters, f:finish(7.4))
@@ -250,8 +251,9 @@ do
 	f:add("Weapon", "Edge", 0.11, 1.9, 0.14, x, -0.1, -0.5, EMBER, nil, "neon")
 	f:add("Weapon", "EdgeLight", 0.11, 1.2, 0.14, x, -1.5, -0.62, EMBER, nil, "neon")
 	f:add("Weapon", "EdgeTip", 0.11, 0.78, 0.12, x, -2.4, -0.35, EMBER, { -45, 0, 0 }, "neon")
+	Figure.turnWeapon(f)
 	calm(f, SHOULDER, -10)
-	sweep(f)
+	Moves.cleave(f)
 	table.insert(fighters, f:finish(7.3))
 end
 
@@ -507,8 +509,9 @@ do
 	f:add("Weapon", "Hook", 0.14, 0.3, 0.7, x, -0.8, 0.5, LIME_DARK, { -14, 0, 0 })
 	f:add("Weapon", "Hook", 0.12, 0.62, 0.24, x, -0.5, 0.9, LIME_DARK, { 26, 0, 0 })
 	f:add("Weapon", "HookLight", 0.1, 0.4, 0.14, x, -0.14, 1.0, LIME, { 10, 0, 0 }, "neon")
+	Figure.turnWeapon(f)
 	calm(f, UPRIGHT, 12)
-	sweep(f)
+	Moves.cleave(f)
 	table.insert(fighters, f:finish(6.7))
 end
 

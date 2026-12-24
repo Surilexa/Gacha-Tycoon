@@ -33,19 +33,30 @@ function Profiles.newData()
 		companions = { [GameConfig.StarterCompanion] = { level = 1, dupes = 0 } },
 		equipped = { GameConfig.StarterCompanion },
 		gear = {}, -- [gear id] = copies owned, worn or not
+		gearFound = {}, -- [gear id] = copies ever found, for its stars
 		here = 1, -- the zone to come back to
 		rebirths = 0,
 		coins = 0, -- from rebirths
 		perks = {}, -- [perk id] = level
 		picked = "", -- the companion chosen on the selector banner
 		pity = { Legendary = 0, Ultimate = 0 }, -- selector rolls since the last picked companion of that rarity
-		helper = false, -- a hero borrowed from a friend: { id, level, dupes, gear, name of the friend }
+		helper = false, -- a hero borrowed from a friend: { id, level, dupes, gear, gearStars, name of the friend }
 		artifacts = { owned = {}, worn = {}, look = {}, show = true }, -- owned is { [id] = true }, the others { [slot] = id }
+		accessories = { owned = {}, worn = {} }, -- owned is { [id] = true } and worn { [slot] = id }
 		aura = 0,
-		profile = { heroes = {}, lend = "", title = "" }, -- what others see: heroes to show, the one to lend, an achievement id
+		profile = { heroes = {}, title = "" }, -- what others see: heroes to show, which friends can also borrow, and an achievement id
 		achievements = {}, -- [achievement id] = true
-		stats = { kills = 0, bosses = 0, rolls = 0, borrowed = 0 }, -- counted for achievements
-		settings = { autoUltimate = true },
+		stats = {
+			kills = 0, bosses = 0, rolls = 0, borrowed = 0, combined = 0, upgraded = 0, gearRolls = 0, group = 1, returned = 0, chests = 0,
+			menus = {}, -- [menu name] = true once it has been opened
+			did = {}, -- [action name] = how often, for the ones in Achievements.Counted
+		}, -- counted for achievements
+		passes = {}, -- [shop item id] = true, looked up again on every visit
+		party = {}, -- [stat] = what the pets of the group add, set while they play together
+		shop = { pets = {}, trail = "" }, -- what is shown of the things bought
+		golden = 0, -- golden tickets, from login rewards
+		login = { claimed = 0, last = 0 }, -- how many login rewards were claimed, and the day number of the last one
+		settings = { autoUltimate = true, hold = false }, -- hold keeps the team from picking fights
 		receipts = {},
 	}
 end
@@ -56,6 +67,20 @@ local function fillMissing(data)
 			data[key] = value
 		end
 	end
+	-- Newer counters and choices are missing from older saves.
+	for _, name in { "stats", "shop", "login" } do
+		for key, value in Profiles.newData()[name] do
+			if data[name][key] == nil then
+				data[name][key] = value
+			end
+		end
+	end
+	if data.shop.pet then -- there used to be room for one pet
+		data.shop.pets = if data.shop.pet ~= "" then { data.shop.pet } else data.shop.pets
+		data.shop.pet = nil
+	end
+	data.passes, data.party = {}, {}
+	data.magnet = math.min(data.magnet, #GameConfig.MagnetPet) -- it used to have more levels
 	data.aura = 0 -- blessings from the rest of the group, set while they play together
 	data.best = math.max(data.best, data.zone)
 	-- A team member that no longer exists would stop every fight.

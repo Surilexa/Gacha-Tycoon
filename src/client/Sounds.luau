@@ -78,7 +78,7 @@ function Sounds.play(name)
 	local now = os.clock()
 	if current and now < current.finish then
 		local same = current.name == name
-		if (same and now - current.started < REPEAT_AFTER) or (not same and entry.settings.Rank < current.rank) then
+		if (same and (entry.settings.Once or now - current.started < REPEAT_AFTER)) or (not same and entry.settings.Rank < current.rank) then
 			return
 		end
 	end

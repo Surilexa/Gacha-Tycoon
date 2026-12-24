@@ -31,6 +31,7 @@ local FIRING_LINE = {
 }
 -- Where melee companions land around the mob, in degrees away from the player's side of it.
 local LANDING = { -35, 35, -105, 105 }
+local FULL = Color3.fromRGB(255, 226, 120) -- a full gauge flickers in this colour
 local LINGER = 0.7 -- seconds a companion waits where it fought before walking back
 local SHOW_DISTANCE = 260 -- other players' companions further away than this are not drawn
 
@@ -104,7 +105,7 @@ end
 -- Everything needed to move one companion. Without a model the ball itself is what players see.
 local function makeMember(id, companion, body)
 	local member = { id = id, companion = companion, body = body, last = body.Position, speed = 0, level = 1 }
-	member.rig = Rig.new(companion.Model, companion.Scale or 1, folder)
+	member.rig = Rig.new(companion.Model, companion.Scale, folder)
 	if member.rig then
 		-- The hidden ball still carries the name and the aura.
 		body.Transparency = 1
@@ -112,6 +113,31 @@ local function makeMember(id, companion, body)
 		member.trail = if companion.Class == "Melee" then addTrail(member.rig) else nil
 	end
 	member.summon = makeSummon(companion, body)
+	local trait, attribute = Formulas.gauge(id)
+	if trait then
+		-- How full its rage, souls or rhythm is, over its head.
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "Gauge"
+		gui.Size = UDim2.fromOffset(64, 7)
+		gui.StudsOffset = body.BillboardGui.StudsOffset + Vector3.new(0, 0.8, 0)
+		gui.MaxDistance = 90
+		member.gauge, member.gaugeColor, member.attribute = Instance.new("Frame"), GameConfig.Keywords[trait.Keyword].Color, attribute
+		member.gauge.BackgroundColor3 = member.gaugeColor
+		member.gauge.BorderSizePixel = 0
+		member.gauge.Size = UDim2.fromScale(0, 1)
+		local back = Instance.new("Frame")
+		back.BackgroundColor3 = Color3.fromRGB(30, 12, 16)
+		back.BorderSizePixel = 0
+		back.Size = UDim2.fromScale(1, 1)
+		for _, part in { back, member.gauge } do
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(1, 0)
+			corner.Parent = part
+		end
+		member.gauge.Parent = back
+		back.Parent = gui
+		gui.Parent = body
+	end
 	return member
 end
 
@@ -122,17 +148,30 @@ local function clear(team)
 			member.rig:destroy()
 		end
 		if member.summon then
+			member.summon.run = nil -- and with it, its breath
 			member.summon.rig:destroy()
 		end
 	end
 	team.members = {}
-	if team.magnet then
-		team.magnet:Destroy()
-		team.magnet = nil
+	for _, pet in team.pets or {} do
+		pet.rig:destroy()
+	end
+	team.pets, team.vac, team.fetcher = {}, nil, nil -- fetcher is the pet that runs for the money, if one of them can
+end
+
+-- Where the pets from the shop walk: two on each side of the player.
+local PET_PLACES = { Vector3.new(3.2, 0, 0.6), Vector3.new(-3.2, 0, 0.6), Vector3.new(6, 0, 2), Vector3.new(-6, 0, 2) }
+
+-- Rebuilds a team only when what the player has equipped changes.
+local function addPet(team, pet, place, fetches)
+	local rig = Rig.new(pet.Model, pet.Scale, folder)
+	if rig then
+		local entry = { wraps = pet.Wrap, rig = rig, place = place, lift = pet.Lift or 0, at = nil, facing = CFrame.identity, speed = 0 }
+		table.insert(team.pets, entry)
+		team.fetcher = if fetches then entry else team.fetcher
 	end
 end
 
--- Rebuilds a team only when what the player has equipped changes.
 local function refresh(player)
 	local team = teams[player]
 	if not team then
@@ -140,9 +179,9 @@ local function refresh(player)
 		teams[player] = team
 	end
 	local equipped = player:GetAttribute("Equipped") or ""
-	local hasMagnet = (player:GetAttribute("Magnet") or 0) > 0
+	local vac, pets = Formulas.vac(player:GetAttribute("Magnet") or 0), player:GetAttribute("Pets") or ""
 	local evolved = player:GetAttribute("Evolved") or ""
-	local key = equipped .. "|" .. tostring(hasMagnet) .. "|" .. evolved
+	local key = equipped .. "|" .. (if vac then vac.Name else "") .. "|" .. pets .. "|" .. evolved
 	local steps = string.split(evolved, ",")
 	if team.key ~= key then
 		team.key = key
@@ -168,8 +207,17 @@ local function refresh(player)
 			end
 		end
 		team.levels = nil
-		if hasMagnet then
-			team.magnet = makeBody("Magnet Pet", Color3.fromRGB(255, 110, 130), 1.4, Enum.PartType.Block)
+		if vac then
+			team.vac = vac
+			if vac.Kind ~= "Pet" then -- it has its own place, behind the player
+				addPet(team, vac, Vector3.new(0, 0, 4), true)
+			end
+		end
+		for index, id in string.split(pets, ",") do
+			local pet = Formulas.getShopItem(id)
+			if pet then
+				addPet(team, pet, PET_PLACES[index], pet == vac)
+			end
 		end
 	end
 	local levels = player:GetAttribute("Levels") or ""
@@ -209,9 +257,9 @@ end
 -- One strike of an attack, with what it does to the enemies around once the companion has learned to spread it.
 local function strike(member, action, from, turn)
 	local mobs = workspace:FindFirstChild("Mobs")
-	Spells.perform(member.companion, member.body, from, action, turn)
 	local ability = Formulas.ability(member.companion.Id, 1, member.level)
 	-- Some fighters strike several times a swing. The damage spreads once.
+	local reached
 	if ability and mobs and turn == 1 then
 		local others = {}
 		for _, other in mobs:GetChildren() do
@@ -219,7 +267,12 @@ local function strike(member, action, from, turn)
 				table.insert(others, { at = other.Position })
 			end
 		end
-		Spells.spread(member.companion, ability, action.at, action.ground, Formulas.reached(ability, action.at, others))
+		reached = Formulas.reached(ability, action.at, others)
+	end
+	member.away = Spells.perform(member.companion, member.body, from, action, turn, reached)
+	-- A thrown weapon goes to the others by itself.
+	if reached and not member.away then
+		Spells.spread(member.companion, ability, action.at, action.ground, reached)
 	end
 end
 
@@ -234,27 +287,29 @@ local function enemiesNear(at, radius)
 	return list
 end
 
--- Moves a companion that is blinking from enemy to enemy. Returns false once it is done.
-local function blink(member, delta, ground)
+-- Puts a companion beside an enemy at once. The server says where, at the moment each strike lands.
+local function blink(member, ability, spot)
+	local flicker = member.flicker or { number = 0 }
+	member.flicker = flicker
+	flicker.time, flicker.gap = 0, ability.Gap or ability.Tick
+	flicker.number += 1
+	-- A new side of the enemy each time.
+	local angle = flicker.number * 2.4
+	local away = spot.width / 2 + (if ability.Look == "Cuts" then 2 else 7)
+	local to = Vector3.new(spot.at.X + math.cos(angle) * away, member.body.Position.Y, spot.at.Z + math.sin(angle) * away)
+	Spells.streak(member.companion, member.body.Position, to)
+	member.body.CFrame = CFrame.lookAt(to, Vector3.new(spot.at.X, to.Y, spot.at.Z))
+	member.last = to -- or it would seem to have run there
+	Spells.flick(member.companion, ability, to, spot, spot.at.Y - spot.width / 2, flicker.number)
+end
+
+-- Whether a companion is still blinking. It goes home when no strike has come for a moment.
+local function blinking(member, delta)
 	local flicker = member.flicker
 	flicker.time += delta
-	local ability = flicker.ability
-	local number = math.floor(flicker.time / ability.Gap) + 1
-	if number > ability.Strikes then
+	if flicker.time > flicker.gap + 0.3 then
 		member.flicker, member.action = nil, nil
 		return false
-	end
-	if number ~= flicker.number then
-		flicker.number = number
-		local spot = flicker.spots[(number - 1) % #flicker.spots + 1]
-		-- A new side of the enemy each time.
-		local angle = number * 2.4
-		local away = spot.width / 2 + (if ability.Look == "Shots" then 7 else 2)
-		local to = Vector3.new(spot.at.X + math.cos(angle) * away, member.body.Position.Y, spot.at.Z + math.sin(angle) * away)
-		Spells.streak(member.companion, member.body.Position, to)
-		member.body.CFrame = CFrame.lookAt(to, Vector3.new(spot.at.X, to.Y, spot.at.Z))
-		member.last = to -- or it would seem to have run there
-		Spells.flick(member.companion, ability, to, spot, ground, number)
 	end
 	return true
 end
@@ -277,7 +332,8 @@ local function fight(member, action, index, root, delta, alpha)
 		glide(body, (facing * CFrame.new(FIRING_LINE[index] or FIRING_LINE[1])).Position, action.at, alpha)
 		return nil
 	end
-	local spot = action.at + Vector3.new(math.cos(action.angle), 0, math.sin(action.angle)) * (action.width / 2 + 2)
+	-- A bigger fighter needs more room for the swing.
+	local spot = action.at + Vector3.new(math.cos(action.angle), 0, math.sin(action.angle)) * (action.width / 2 + 0.6 + 1.6 * companion.Scale)
 	if action.time >= action.travel then
 		glide(body, spot, action.at, alpha)
 		return nil
@@ -300,14 +356,28 @@ local function animate(member, feet, leaping, delta)
 	member.speed += (moved - member.speed) * (1 - math.exp(-10 * delta))
 	local action, rig = member.action, member.rig
 	local now = action and progress(action)
+	if member.away then
+		member.away = if member.away > delta then member.away - delta else nil
+	end
+	if rig then
+		rig:hold(not member.away)
+	end
 	local frame = CFrame.new(position.X, feet, position.Z) * member.body.CFrame.Rotation
-	if member.spinUntil and os.clock() < member.spinUntil then
-		frame *= CFrame.Angles(0, -os.clock() * 16 % (2 * math.pi), 0)
+	local pose = action and action.pose
+	if rig and pose then
+		-- An ultimate that moves its hero around says how they stand, too.
+		member.last = position
+		rig:play(pose.play or "Idle")
+		rig:step(delta, frame * CFrame.Angles(pose.tilt or 0, 0, 0), pose.swing)
+		if member.trail then
+			member.trail.Enabled = pose.play == "Attack"
+		end
+		return
 	end
 	if rig and member.flicker then
 		-- The moment of the swing, a different one for each strike.
 		rig:play("Attack")
-		rig:step(delta, frame, (member.flicker.time / member.flicker.ability.Gap % 1) * 0.4 + (if member.flicker.number % 2 == 0 then 0.46 else 0))
+		rig:step(delta, frame, math.min(member.flicker.time / member.flicker.gap, 1) * 0.4 + (if member.flicker.number % 2 == 0 then 0.46 else 0))
 		if member.trail then
 			member.trail.Enabled = true
 		end
@@ -334,10 +404,11 @@ local function animate(member, feet, leaping, delta)
 	local summon = member.summon
 	if member.companion.Class == "Ranged" then
 		-- An animal strikes when it gets there. Everyone else shoots at once.
-		local hunts = summon and summon.settings.Hunts
-		if not action.fired and now >= (if hunts then GameConfig.RangedImpact else 0) then
+		local hunts, flies = summon and summon.settings.Hunts, summon and summon.settings.Flies
+		if not action.fired and now >= (if hunts then GameConfig.RangedImpact elseif flies then 0.14 else 0) then
 			action.fired = true
-			strike(member, action, if hunts then summon.at + Vector3.new(0, 3, 0) else muzzle(member), 1)
+			local maw = flies and summon.rig.model:FindFirstChild("Maw", true)
+			strike(member, action, if hunts then summon.at + Vector3.new(0, 3, 0) elseif maw then maw.Position else muzzle(member), 1)
 		end
 	else
 		local moments = GameConfig.Strikes[member.companion.Vfx]
@@ -368,6 +439,123 @@ local function hover(member, feet, delta)
 		rig:play("Idle")
 		rig:step(delta, frame)
 	end
+end
+
+-- A place on the way over an arena for a dragon: it comes from where it is, crosses over the enemy and flies on.
+local function flightOver(summon, target, ground, seconds)
+	local from = summon.at
+	local line = flat(target - from)
+	line = if line.Magnitude > 1 then line.Unit else Vector3.new(0, 0, -1)
+	local over, on = target + Vector3.new(0, 9, 0), target + line * 34 + Vector3.new(0, 15, 0)
+	return function(time)
+		local t = math.clamp(time / seconds, 0, 1)
+		-- Through the middle point exactly halfway.
+		local middle = over * 2 - from:Lerp(on, 0.5)
+		return from:Lerp(middle, t):Lerp(middle:Lerp(on, t), t)
+	end
+end
+
+-- Starts what a dragon does for one of its owner's abilities: it breathes on them from close by, or flies over them all.
+local function dragonCast(member, ability, spots)
+	local summon = member.summon
+	local maw = summon.rig.model:FindFirstChild("Maw", true)
+	local target, ground = spots[1].at, spots[1].at.Y - spots[1].width / 2
+	local seconds = ability.Waves * ability.Gap + 0.7
+	local run = { time = 0, seconds = seconds, target = target }
+	summon.run = run
+	local function mouth()
+		return if summon.run == run then maw.Position else nil
+	end
+	if ability.Look == "Strafe" then
+		run.path = flightOver(summon, Vector3.new(target.X, ground, target.Z), ground, seconds)
+		local places = {}
+		for index = 1, 20 do
+			local when = seconds * (0.25 + 0.7 * index / 20)
+			local at = run.path(when)
+			local side = (index % 3 - 1) * 2.4
+			table.insert(places, { at = Vector3.new(at.X + side, ground, at.Z - side), wait = when + 0.1, size = 2.6 + index % 4 * 0.5 })
+		end
+		Spells.breath(mouth, function()
+			local ahead = run.path(math.min(run.time + 0.25, seconds))
+			return Vector3.new(ahead.X, ground, ahead.Z)
+		end, seconds * 0.12, seconds * 0.9, 5, 30)
+		Spells.flames(places, seconds + 1.6)
+	else
+		-- It hangs in the air before the target and sweeps its fire over everyone.
+		local side = flat(summon.at - target)
+		side = if side.Magnitude > 1 then side.Unit else Vector3.new(0, 0, 1)
+		local from, stand = summon.at, Vector3.new(target.X, ground, target.Z) + side * (spots[1].width / 2 + 9) + Vector3.new(0, 5, 0)
+		run.path = function(time)
+			local t = math.min(time / 0.3, 1)
+			return from:Lerp(stand, 1 - (1 - t) ^ 2)
+		end
+		run.breathes = true
+		local around = CFrame.lookAt(stand, Vector3.new(target.X, stand.Y, target.Z))
+		Spells.breath(mouth, function()
+			local sweep = math.sin((run.time - 0.3) * 4.2) * math.rad(26)
+			local at = around * CFrame.Angles(0, sweep, 0) * CFrame.new(0, 0, -(spots[1].width / 2 + 13))
+			return Vector3.new(at.X, ground + 1, at.Z)
+		end, 0.2, seconds - 0.1, 5.5, 36)
+		local places = {}
+		for index = 1, math.min(#spots, 8) do
+			for lick = 1, 2 do
+				local out = spots[index].width / 2
+				table.insert(places, { at = Vector3.new(spots[index].at.X + (lick * 2 - 3) * out, ground, spots[index].at.Z + out * 0.6), wait = 0.4 + index * 0.05, size = 2.4 })
+			end
+		end
+		Spells.flames(places, seconds + 1.2)
+	end
+end
+
+-- A dragon hovers over its companion's shoulder, swoops at the enemy for every attack and breathes fire on it.
+local function fly(member, feet, delta)
+	local summon, action = member.summon, member.action
+	local rig, body, run = summon.rig, member.body, summon.run
+	if action and action.still then
+		rig:step(delta, CFrame.new(0, -500, 0)) -- the great one is out
+		summon.run = nil
+		return
+	end
+	local before, now = summon.at, action and progress(action)
+	local look, play, moment
+	if run then
+		run.time += delta
+		summon.at = run.path(run.time)
+		look = if run.breathes then run.target - summon.at else run.path(run.time + 0.1) - summon.at
+		if run.breathes then
+			play, moment = "Attack", math.min(0.14 + run.time * 0.6, 0.5)
+		else
+			play = "Ultimate"
+		end
+		if run.time >= run.seconds then
+			summon.run = nil
+		end
+	else
+		local goal
+		if action then
+			-- Close to the enemy, a little to one side, so nobody's view is blocked.
+			local side = flat(body.Position - action.at)
+			side = if side.Magnitude > 1 then side.Unit else Vector3.new(0, 0, 1)
+			local across = Vector3.new(-side.Z, 0, side.X)
+			goal = Vector3.new(action.at.X, action.ground + 5, action.at.Z) + side * (action.width / 2 + 6) + across * 3
+			look = action.at - summon.at
+		else
+			goal = (CFrame.new(body.Position.X, feet, body.Position.Z) * body.CFrame.Rotation * CFrame.new(summon.settings.Place)).Position
+		end
+		summon.at = if (goal - summon.at).Magnitude > 70 then goal else summon.at:Lerp(goal, 1 - math.exp(-6 * delta))
+		if now and now >= 0 and now < 1 then
+			play, moment = "Attack", now
+		end
+	end
+	local moved = flat(summon.at - before)
+	summon.speed += (moved.Magnitude / math.max(delta, 1e-3) - summon.speed) * (1 - math.exp(-8 * delta))
+	play = play or (if summon.speed > 7 then "Walk" else "Idle")
+	local ahead = if look then flat(look) elseif summon.speed > 7 and moved.Magnitude > 1e-3 then moved else flat(body.CFrame.LookVector)
+	if ahead.Magnitude > 1e-3 then
+		summon.facing = (summon.facing or CFrame.identity):Lerp(CFrame.lookAt(Vector3.zero, ahead), 1 - math.exp(-9 * delta))
+	end
+	rig:play(play)
+	rig:step(delta, CFrame.new(summon.at) * (summon.facing or CFrame.identity), moment, if moment then "Walk" else nil)
 end
 
 -- An animal walks beside its companion. For each attack it runs to the enemy, pounces, and stays there while they fight it.
@@ -427,6 +615,47 @@ local function hunt(member, index, feet, delta)
 	rig:step(delta, CFrame.new(summon.at) * summon.facing)
 end
 
+-- A pet from the shop trots or flies along at the player's side and looks where they look.
+-- coin is the piece of money it runs for, if any.
+local function stroll(pet, root, ground, delta, coin)
+	local ahead = flat(root.CFrame.LookVector)
+	ahead = if ahead.Magnitude > 0.05 then ahead.Unit else Vector3.new(0, 0, -1)
+	local side = coin or (root.CFrame * CFrame.new(pet.place)).Position
+	local goal = Vector3.new(side.X, ground + pet.lift, side.Z)
+	local before = pet.at or goal
+	pet.at = if (goal - before).Magnitude > 40 then goal else before:Lerp(goal, 1 - math.exp(-5 * delta))
+	local moved = flat(pet.at - before)
+	pet.speed += (moved.Magnitude / math.max(delta, 1e-3) - pet.speed) * (1 - math.exp(-8 * delta))
+	local running = pet.speed > 2
+	local facing = CFrame.lookAt(Vector3.zero, if running and moved.Magnitude > 1e-3 then moved else ahead)
+	pet.facing = pet.facing:Lerp(facing, 1 - math.exp(-7 * delta))
+	pet.rig:play(if running then "Walk" else "Idle")
+	local bob = if pet.lift > 0 then 0.25 * math.sin(os.clock() * 2.2) else 0
+	pet.rig:step(delta, CFrame.new(pet.at + Vector3.new(0, bob, 0)) * pet.facing)
+end
+
+-- A pet that lies around its owner's neck. It is made for shoulders 4 studs up and a torso 2 studs wide, and fits itself to
+-- whatever body the player has.
+local function drape(pet, player, root, delta)
+	local character = player.Character
+	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+	if not torso then
+		return
+	end
+	local fit = math.clamp(torso.Size.X / 2, 0.5, 3)
+	if math.abs(fit - pet.rig.scale) > 0.02 then
+		pet.rig:resize(fit)
+	end
+	local moved = flat(root.Position - (pet.at or root.Position)).Magnitude
+	pet.at = root.Position
+	pet.speed += (moved / math.max(delta, 1e-3) - pet.speed) * (1 - math.exp(-8 * delta))
+	pet.rig:play(if pet.speed > 2 then "Walk" else "Idle")
+	-- Out of sight for its owner in first person, where it would fill the screen.
+	local camera = workspace.CurrentCamera
+	local inside = player == Players.LocalPlayer and camera and (camera.CFrame.Position - torso.Position).Magnitude < 2.5 * fit
+	pet.rig:step(delta, torso.CFrame * CFrame.new(0, torso.Size.Y / 2 - 4 * fit - (if inside then 500 else 0), 0))
+end
+
 -- The height of the ground under a player, even while they jump.
 local function groundUnder(character, root, mobs)
 	local params = RaycastParams.new()
@@ -458,22 +687,35 @@ local function step(delta)
 			local ground = groundUnder(player.Character, root, mobs)
 			for index, member in team.members do
 				local body, action = member.body, member.action
+				if member.gauge then
+					local full = player:GetAttribute(member.attribute) or 0
+					member.gauge.Size = UDim2.fromScale(full, 1)
+					member.gauge.BackgroundColor3 = if full >= 1 then FULL:Lerp(member.gaugeColor, 0.5 + 0.5 * math.sin(now * 12)) else member.gaugeColor
+				end
 				if action and action.time > action.length + LINGER then
 					member.action, action = nil, nil
 				end
 				local feet, height = ground, nil
-				if member.flicker and blink(member, delta, ground) then
+				if member.flicker and blinking(member, delta) then
 					action = nil
 				elseif action then
 					height = fight(member, action, index, root, delta, alpha)
 					feet = action.ground + (height or 0)
-				else
+					action.pose = action.path and action.path(action.time)
+				end
+				if action and action.pose then
+					local at, look = action.pose.at, action.pose.look
+					feet = at.Y
+					body.CFrame = CFrame.lookAt(at, Vector3.new(look.X, at.Y, look.Z) + Vector3.new(0, 0, 0.001))
+				elseif not member.flicker and (not action or action.path) then
 					local goal = (root.CFrame * CFrame.new(FORMATION[index] or FORMATION[1])).Position
 					glide(body, goal, goal + root.CFrame.LookVector * 5, alpha)
 				end
 				if member.summon then
 					if member.summon.settings.Hunts then
 						hunt(member, index, if action then action.ground else feet, delta)
+					elseif member.summon.settings.Flies then
+						fly(member, feet, delta)
 					else
 						hover(member, feet, delta)
 					end
@@ -484,13 +726,19 @@ local function step(delta)
 				local bounce = if member.rig then 0 elseif action and not height then math.abs(math.sin(now * 6 + index)) else 0.4 * math.sin(now * 3 + index)
 				body.CFrame = CFrame.new(body.Position.X, feet + 2 + bounce, body.Position.Z) * body.CFrame.Rotation
 			end
-			if team.magnet then
-				local goal = (root.CFrame * CFrame.new(0, 1.5, 4)).Position
-				if player == Players.LocalPlayer then
-					local radius = Formulas.pickupRadius(player:GetAttribute("Magnet"))
-					goal = Coins.nearest(root.Position, radius) or goal
+			local coin
+			if team.vac and player == Players.LocalPlayer then
+				local heading = (root.Position - (team.place or root.Position)) / math.max(delta, 1e-3)
+				team.place = root.Position
+				team.heading = (team.heading or heading):Lerp(heading, alpha)
+				coin = Coins.nearest(root.Position, team.vac, team.heading)
+			end
+			for _, pet in team.pets do
+				if pet.wraps then
+					drape(pet, player, root, delta)
+				else
+					stroll(pet, root, ground, delta, if pet == team.fetcher then coin else nil)
 				end
-				glide(team.magnet, goal, root.Position, alpha)
 			end
 		elseif teams[player] then
 			clear(teams[player])
@@ -503,8 +751,8 @@ end
 function Followers.collectorPosition()
 	local player = Players.LocalPlayer
 	local team = teams[player]
-	if team and team.magnet then
-		return team.magnet.Position
+	if team and team.fetcher and team.fetcher.at then
+		return team.fetcher.at + Vector3.new(0, 1, 0)
 	end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	return root and root.Position
@@ -565,7 +813,7 @@ local function footOf(player, member)
 end
 
 -- Someone's companion used one of its big abilities: number index. spots is described at Spells.cast. wave counts how many times
--- it has struck, and reached lists the players a buff reaches.
+-- it has struck, and reached lists the players a buff reaches, or is the companion that gets an Order.
 local function onCast(player, id, spots, index, wave, reached)
 	local member = memberOf(player, id)
 	if not member then
@@ -574,11 +822,10 @@ local function onCast(player, id, spots, index, wave, reached)
 	index = index or 2
 	local companion, ability = member.companion, Formulas.abilities(id)[index]
 	if ability.Kind == "Flicker" then
-		member.flicker = { ability = ability, spots = spots, time = 0, number = 0 }
+		blink(member, ability, spots[1])
+	elseif ability.Kind == "Storm" and (wave or 1) > 1 then
+		blink(member, ability, spots[1])
 	elseif ability.Kind == "Storm" then
-		if companion.Class == "Ranged" then
-			member.spinUntil = os.clock() + ability.Duration
-		end
 		local at = footOf(player, member)
 		Spells.storm(companion, ability, at, function()
 			return enemiesNear(at() or spots[1].at, ability.Radius)
@@ -591,11 +838,22 @@ local function onCast(player, id, spots, index, wave, reached)
 			end
 		end
 		Spells.buff(companion, feet)
+	elseif ability.Kind == "Orders" then
+		local chosen = memberOf(player, reached)
+		if chosen then
+			Spells.buff(companion, { footOf(player, chosen) })
+			Effects.shout(chosen.body.Position + Vector3.new(0, if chosen.rig then chosen.rig.top - 0.5 else 4.5, 0), ability.Keyword .. "!", companion.Glow)
+		end
+	elseif ability.Kind == "Ultimate" and (ability.Lingers or ability.Suns) then
+		Ultimates.again(companion, ability, spots)
 	else
+		if member.summon and member.summon.settings.Flies and ability.Every and (wave or 1) == 1 then
+			dragonCast(member, ability, spots)
+		end
 		Spells.cast(companion, ability, muzzle(member), spots, spots[1].at.Y - spots[1].width / 2)
 	end
 	if (wave or 1) == 1 then
-		Effects.shout(member.body.Position + Vector3.new(0, 4.5, 0), ability.Name, companion.Glow)
+		Effects.shout(member.body.Position + Vector3.new(0, if member.rig then member.rig.top - 0.5 else 4.5, 0), ability.Name, companion.Glow)
 	end
 end
 
@@ -603,11 +861,20 @@ local function onUltimate(player, id, center, spots)
 	local member = memberOf(player, id)
 	if member then
 		local ability = Formulas.abilities(id)[3]
-		Ultimates.play(member.companion, center, spots)
+		local feet = Vector3.new(member.body.Position.X, center.Y, member.body.Position.Z)
+		local path = Ultimates.play(member.companion, center, spots, feet, player == Players.LocalPlayer, function()
+			local places = {}
+			for other, team in teams do
+				for _, hero in team.members do
+					table.insert(places, footOf(other, hero))
+				end
+			end
+			Spells.buff(member.companion, places)
+		end)
 		member.flicker = nil
 		member.action = {
 			at = member.body.Position + member.body.CFrame.LookVector * 6, width = 4, ground = center.Y, from = member.body.Position, angle = 0, height = 0,
-			time = 0, travel = 0, length = ability.Length, strikes = 9, fired = true, still = true,
+			time = 0, travel = 0, length = ability.Length, strikes = 9, fired = true, still = true, path = path,
 		}
 	end
 end

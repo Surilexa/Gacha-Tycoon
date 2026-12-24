@@ -1,5 +1,6 @@
 -- The body, faces and movement shared by the companions in tests/build-fighters.luau and tests/build-mages.luau.
 local Character = require("./character")
+local CFrame = require("@lune/roblox").CFrame
 local hex = Character.hex
 local sin, pi = math.sin, math.pi
 local INK, WHITE = hex("1d1820"), hex("ffffff")
@@ -131,6 +132,34 @@ function Figure.face(f, look)
 end
 
 -- Movement ------------------------------------------------------------------------------------------
+
+-- A curved blade in straight pieces that meet end to end. draw(step, y, z, tilt, offset) places each one; offset(d) gives
+-- the y and z of a point d in front of the middle of that piece.
+function Figure.curve(count, long, y, z, bend, draw)
+	for step = 0, count - 1 do
+		local angle = math.rad(-bend * step)
+		local down, back = -math.cos(angle) * long, -math.sin(angle) * long
+		local middleY, middleZ = y + down / 2, z + back / 2
+		draw(step, middleY, middleZ, -bend * step, function(ahead)
+			return middleY + math.sin(angle) * ahead, middleZ - math.cos(angle) * ahead
+		end)
+		y, z = y + down, z + back
+	end
+	return y, z
+end
+
+-- Turns the weapon half way around its handle. Raising the arm turns whatever is in front of a hanging weapon upwards, so
+-- a blade has to hang at the back to face the enemy once it is held up, and to come down edge first in a swing.
+function Figure.turnWeapon(f)
+	local joint = f.joints.Weapon
+	for _, part in f.model:GetChildren() do
+		local weld = part:FindFirstChildOfClass("Weld")
+		if weld and weld.Part0 == joint.part then
+			weld.C0 = CFrame.Angles(0, pi, 0) * weld.C0
+			part.CFrame = CFrame.new(joint.at) * weld.C0
+		end
+	end
+end
 
 -- hold is how a fighter carries the weapon at rest.
 Figure.SHOULDER = { ArmR = { -14, 0, 16 }, ForeR = { 122, 0, -6 }, Weapon = { 122, 0, 12 }, ArmL = { 6, 0, -14 }, ForeL = { 26, 0, 24 } }

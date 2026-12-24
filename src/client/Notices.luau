@@ -40,7 +40,7 @@ end
 
 -- Team members that auto-equip would make stronger.
 local function betterGear(state)
-	local trial = { level = state.level, perks = state.perks, artifacts = state.artifacts, aura = state.aura, equipped = state.equipped, gear = state.gear, companions = {} }
+	local trial = { level = state.level, perks = state.perks, artifacts = state.artifacts, aura = state.aura, party = state.party, equipped = state.equipped, gear = state.gear, gearFound = state.gearFound, companions = {} }
 	for id, owned in state.companions do
 		trial.companions[id] = { level = owned.level, dupes = owned.dupes, evolved = owned.evolved }
 	end
@@ -92,6 +92,9 @@ function Notices.update(state, rebuilt)
 		for id in state.artifacts.owned do
 			add("Artifacts", "artifact:" .. id)
 		end
+		for id in state.accessories.owned do
+			add("Artifacts", "accessory:" .. id)
+		end
 		for _, banner in { "gear", "companion" } do
 			for id, count in Formulas.spares(banner, state) do
 				-- Copies that still count towards a star are better kept.
@@ -102,7 +105,11 @@ function Notices.update(state, rebuilt)
 			end
 		end
 	end
-	active.Zones, active.Upgrades, active.Rebirth, active.Group = nil, nil, nil, nil
+	active.Zones, active.Upgrades, active.Rebirth, active.Group, active.Rewards = nil, nil, nil, nil, nil
+	local _, _, ready = Formulas.nextLogin(state.login, (Formulas.today()))
+	if ready then
+		add("Rewards", "login:" .. state.login.claimed)
+	end
 	for _, invite in state.group.invites do
 		add("Group", "invite:" .. invite.id)
 	end
@@ -125,7 +132,7 @@ function Notices.update(state, rebuilt)
 		add("Upgrades", "slot:" .. state.slots + 1)
 	end
 	local magnet = GameConfig.MagnetPet[state.magnet + 1]
-	if magnet and state.cash >= magnet.Cost then
+	if magnet and state.level >= magnet.Level and state.cash >= magnet.Cost then
 		add("Upgrades", "magnet:" .. state.magnet + 1)
 	end
 end

@@ -52,27 +52,26 @@ local function heroIn(data, id)
 	for slot, gearId in owned.gear or {} do
 		gear[slot] = if Formulas.getGear(gearId) then gearId else nil
 	end
-	return { id = id, level = owned.level, dupes = owned.dupes, evolved = owned.evolved, gear = gear }
+	return { id = id, level = owned.level, dupes = owned.dupes, evolved = owned.evolved, gear = gear, gearStars = Formulas.wornStars({ gear = gear }, data) }
 end
 
--- The heroes someone lends: the one they chose, or else their strongest, judged by level, stars, gear and rarity.
+-- The heroes on someone's profile, which are also the ones they lend. Until they have chosen any it is their team.
 local function heroesIn(data)
-	local chosen = data.profile.lend
-	if data.companions[chosen] and Formulas.getCompanion(chosen) then
-		return { heroIn(data, chosen) }
-	end
 	local heroes = {}
-	for id in data.companions do
-		if Formulas.getCompanion(id) then
-			local hero = heroIn(data, id)
-			hero.power = Formulas.companionDps(id, hero, { level = 1, perks = {} })
-			table.insert(heroes, hero)
+	local function show(id)
+		if #heroes < GameConfig.Showcase and data.companions[id] and Formulas.getCompanion(id) then
+			table.insert(heroes, heroIn(data, id))
 		end
 	end
-	table.sort(heroes, function(a, b)
-		return if a.power == b.power then a.id < b.id else a.power > b.power
-	end)
-	return table.move(heroes, 1, RULES.Heroes, 1, {})
+	for _, id in data.profile.heroes do
+		show(id)
+	end
+	if #heroes == 0 then
+		for _, id in data.equipped do
+			show(id)
+		end
+	end
+	return heroes
 end
 
 local function canRead()
@@ -130,7 +129,7 @@ function Friends.hero(player, userId, id)
 end
 
 -- What a player looks like to others, or nil when this one may not or cannot see it: { id, name, level, rebirths, best,
--- dps, title, lend, heroes, artifacts, achievements = how many }. Each hero also has its stats.
+-- dps, title, heroes, artifacts, accessories, achievements = how many }. Each hero also has its stats.
 function Friends.profile(player, userId)
 	if type(userId) ~= "number" then
 		return nil
@@ -144,24 +143,9 @@ function Friends.profile(player, userId)
 	if not data then
 		return nil
 	end
-	local shown = {}
-	local function show(id)
-		if #shown < GameConfig.Showcase and data.companions[id] and Formulas.getCompanion(id) then
-			table.insert(shown, id)
-		end
-	end
-	for _, id in data.profile.heroes do
-		show(id)
-	end
-	if #shown == 0 then -- nothing chosen yet: the team
-		for _, id in data.equipped do
-			show(id)
-		end
-	end
-	local heroes = {}
-	for index, id in shown do
-		heroes[index] = heroIn(data, id)
-		heroes[index].stats = Formulas.companionStats(id, data.companions[id], data)
+	local heroes = heroesIn(data)
+	for _, hero in heroes do
+		hero.stats = Formulas.companionStats(hero.id, data.companions[hero.id], data)
 	end
 	local achievements = 0
 	for _ in data.achievements do
@@ -169,7 +153,7 @@ function Friends.profile(player, userId)
 	end
 	return {
 		id = userId, name = name, level = data.level, rebirths = data.rebirths, best = data.best, dps = Formulas.teamDps(data),
-		title = data.profile.title, lend = data.profile.lend, heroes = heroes, artifacts = data.artifacts, achievements = achievements,
+		title = data.profile.title, heroes = heroes, artifacts = data.artifacts, accessories = data.accessories, achievements = achievements,
 	}
 end
 

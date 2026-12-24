@@ -1,5 +1,7 @@
 -- Owns the screen: the HUD, the toast, and one window that shows a menu or a companion.
 local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 local SocialService = game:GetService("SocialService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -9,14 +11,19 @@ local GameConfig = require(Shared.GameConfig)
 local Achievements = require(Shared.Achievements)
 local Formulas = require(Shared.Formulas)
 local ArtifactScreen = require(script.Parent.ArtifactScreen)
+local Banner = require(script.Parent.Banner)
 local CompanionWindow = require(script.Parent.CompanionWindow)
+local Confirm = require(script.Parent.Confirm)
 local Effects = require(script.Parent.Effects)
 local Forge = require(script.Parent.Forge)
 local GachaScreen = require(script.Parent.GachaScreen)
 local Hud = require(script.Parent.Hud)
+local Loot = require(script.Parent.Loot)
 local Notices = require(script.Parent.Notices)
 local ProfileScreen = require(script.Parent.ProfileScreen)
+local RewardsScreen = require(script.Parent.RewardsScreen)
 local Reveal = require(script.Parent.Reveal)
+local ShopScreen = require(script.Parent.ShopScreen)
 local Sounds = require(script.Parent.Sounds)
 local Theme = require(script.Parent.Theme)
 local make, text = Theme.make, Theme.text
@@ -24,23 +31,32 @@ local make, text = Theme.make, Theme.text
 local player = Players.LocalPlayer
 local WINDOW_SIZE = Vector2.new(752, 476)
 local HUD_WIDTH = 226 -- the team column and its margins, before scaling
-local ZONES_LISTED = 30
+local ZONES_LISTED = 30 -- the newest zones are listed one by one, the older ones fold out in blocks of ZONE_BLOCK
+local ZONE_BLOCK = 50
 -- Everything that is paid for makes the same sound. Rolls have their own.
-local PURCHASES = { train = true, buySlot = true, buyMagnet = true, unlockZone = true, unlockBest = true, buyPerk = true }
+local PURCHASES = { train = true, buySlot = true, buyMagnet = true, unlockZone = true, unlockBest = true, buyPerk = true, buyAccessory = true }
 -- Choices that make a small sound once the server has agreed.
-local CHOICES = { autoEquip = true, borrow = true, acceptInvite = true, invite = true, wearArtifact = true, lend = true, title = true, pickHero = true }
+local CHOICES = { autoEquip = true, takeOffAll = true, clearTeam = true, equipBest = true, borrow = true, acceptInvite = true, invite = true, wearArtifact = true, wearAccessory = true, title = true, pickHero = true, useItem = true }
 
 local Interface = {}
 local actions = {}
 local state
 local callServer
-local toast, window, windowStroke, windowTitle, content, windowPop, devButton
+local toast, window, windowStroke, windowTitle, content, windowPop, windowScale, devButton
 local list
 local openMenu, openCompanion
+local openInfo -- the hero whose info covers that window, or nil
+local infoReturn -- where the lists of the window under it were scrolled
+local waiting = {} -- [list] = where it goes once its rows are laid out
+local lastScroll, redrawLater = 0, false -- when a list last moved, and whether a redraw waits for it to stop
 local resetArmed, rebirthArmed = false, false
+local welcomed = false -- whether the login rewards had their chance to open by themselves
 local borrowList, borrowAsked, borrowFrom -- the friends list, whether it was asked for, and whose heroes are unfolded
+local HEADER = 74 -- the height of what stays above the companions
+local rosterSort = "DPS" -- or "Rarity" or "Stars"
 local rosterOrder = {} -- [companion id] = place in the list, kept while it is open so rows never jump under the mouse
 local toastId = 0
+local zoneBlock, zoneTyped, typing = nil, "", false -- the block of older zones that is unfolded, and the zone number being typed
 
 -- Rebuilding a menu under the mouse would swallow clicks, so earning cash only runs these small
 -- updates. The menu itself is rebuilt when something else changes.
@@ -50,6 +66,7 @@ local function live(update)
 	update(state.cash)
 end
 
+-- A short message at the top. A newer one takes its place. What was found is shown by Loot instead, which keeps every piece.
 function Interface.toast(message)
 	toastId += 1
 	local id = toastId
@@ -89,6 +106,41 @@ end
 function actions.autoEquip()
 	actions.request("autoEquip", nil, function()
 		Interface.toast("Your team is wearing its best gear.")
+	end)
+end
+
+-- The best gear for one hero that no other hero wears.
+function actions.equipBest(id)
+	local name = Formulas.getCompanion(id).Name
+	actions.request("equipBest", id, function(better)
+		Interface.toast(if better then name .. " is wearing the best free gear." else name .. " already wears the best gear that is free.")
+	end)
+end
+
+-- Asks before a piece moves from the hero who wears it to another one.
+function actions.moveGear(gearId, fromId, toId)
+	local from, to = Formulas.getCompanion(fromId).Name, Formulas.getCompanion(toId).Name
+	local size = UDim2.fromOffset(64, 64)
+	Confirm.ask({
+		title = "Take it off " .. from .. "?",
+		detail = string.format("%s is wearing your %s (%s). Do you want to move it to %s?", from, Formulas.getGear(gearId).Name, Formulas.gearText(gearId, Formulas.gearStars(state, gearId)), to),
+		pictures = {
+			Theme.portrait(fromId, UDim2.new(), size, Formulas.rarity(fromId, Formulas.owned(state, fromId))),
+			Theme.picture(gearId, UDim2.new(), 64),
+			Theme.portrait(toId, UDim2.new(), size, Formulas.rarity(toId, Formulas.owned(state, toId))),
+		},
+		yes = "Move to " .. to,
+		run = function()
+			actions.request("wear", { companion = toId, gear = gearId, from = fromId }, function()
+				Sounds.play("Confirm")
+			end)
+		end,
+	})
+end
+
+function actions.toggleAttack()
+	actions.request("hold", nil, function()
+		Interface.toast(if state.settings.hold then "Your team holds back. It still fights a monster you click." else "Your team attacks by itself again.")
 	end)
 end
 
@@ -172,7 +224,7 @@ local function nextGoal(id, owned)
 		return string.format("Next star in %d %s", copies, if copies == 1 then "copy" else "copies")
 	end
 	local cost, rarity = Formulas.evolution(id, owned)
-	return if cost then string.format("Can evolve to %s for 🧬 %s", rarity, Formulas.short(cost)) else "Every ability and star unlocked"
+	return if cost then string.format("Can evolve to %s: %s / %s essence", rarity, Formulas.short(state.essence), Formulas.short(cost)) else "Every ability and star unlocked"
 end
 
 function menus.Companions()
@@ -185,7 +237,11 @@ function menus.Companions()
 			table.insert(ids, id) -- borrowed
 		end
 	end
-	-- The team first, in slot order, then everyone else from strongest to weakest.
+	-- The team first, in slot order, then everyone else from highest to lowest in what was picked, and by DPS where that is equal.
+	local function value(id)
+		local owned = Formulas.owned(state, id)
+		return if rosterSort == "Rarity" then Formulas.rank(Formulas.rarity(id, owned)) elseif rosterSort == "Stars" then Formulas.stars(owned.dupes) else 0
+	end
 	local bench = #GameConfig.Slots + 1
 	table.sort(ids, function(a, b)
 		local slotA, slotB = table.find(state.equipped, a) or bench, table.find(state.equipped, b) or bench
@@ -195,6 +251,9 @@ function menus.Companions()
 		if rosterOrder[a] and rosterOrder[b] then
 			return rosterOrder[a] < rosterOrder[b]
 		end
+		if value(a) ~= value(b) then
+			return value(a) > value(b)
+		end
 		local first = Formulas.companionDps(a, Formulas.owned(state, a), state)
 		local second = Formulas.companionDps(b, Formulas.owned(state, b), state)
 		return if first == second then a < b else first > second
@@ -202,13 +261,30 @@ function menus.Companions()
 	for index, id in ids do
 		rosterOrder[id] = index
 	end
-	row(0, 40, {
-		text(string.format("Team %d of %d. Extra copies add stars.", #state.equipped, state.slots), 13, Theme.Muted, UDim2.fromOffset(14, 0), UDim2.new(1, -370, 1, 0)),
-		text("Levels per press", 12, Theme.Text, UDim2.new(1, -354, 0, 0), UDim2.new(0, 110, 1, 0), { Font = Theme.Bold, TextXAlignment = Enum.TextXAlignment.Right }),
-		Theme.steps("level", UDim2.new(1, -236, 0.5, -14), UDim2.fromOffset(226, 28), function()
+	-- Above the list, so it stays in sight while the list scrolls.
+	list.Position, list.Size = UDim2.fromOffset(0, HEADER + 8), UDim2.new(1, 0, 1, -HEADER - 8)
+	local header = Theme.frame(Theme.Row, UDim2.new(), UDim2.new(1, -12, 0, HEADER), {
+		Theme.corner(12),
+		text(Formulas.short(state.essence) .. " essence", 16, Color3.fromRGB(150, 240, 180), UDim2.fromOffset(14, 6), UDim2.fromOffset(170, 28), { Name = "Essence", Font = Theme.Black }),
+		text("Evolves 5 star heroes", 12, Theme.Muted, UDim2.fromOffset(186, 6), UDim2.new(1, -546, 0, 28)),
+		text("Levels per press", 12, Theme.Text, UDim2.new(1, -354, 0, 6), UDim2.fromOffset(110, 28), { Font = Theme.Bold, TextXAlignment = Enum.TextXAlignment.Right }),
+		Theme.steps("level", UDim2.new(1, -236, 0, 6), UDim2.fromOffset(226, 28), function()
 			actions.redraw()
 		end),
-	})
+		text(string.format("Team %d of %d", #state.equipped, state.slots), 13, Theme.Muted, UDim2.fromOffset(14, 40), UDim2.fromOffset(90, 28)),
+		Theme.button("Clear team", if #state.equipped > 0 then Theme.Danger else Theme.Off, UDim2.fromOffset(106, 40), UDim2.fromOffset(104, 28), request("clearTeam")),
+		text("Sort by", 12, Theme.Text, UDim2.new(1, -354, 0, 40), UDim2.fromOffset(110, 28), { Font = Theme.Bold, TextXAlignment = Enum.TextXAlignment.Right }),
+	}, { Name = "Header", Parent = content })
+	for index, name in { "DPS", "Rarity", "Stars" } do
+		local button = Theme.button(name, if rosterSort == name then Theme.Good else Theme.Off, UDim2.new(1, -234 + (index - 1) * 75, 0, 40), UDim2.fromOffset(71, 28), function()
+			rosterSort = name
+			table.clear(rosterOrder)
+			actions.redraw(true)
+		end)
+		button.Name = "Sort" .. name
+		button.Label.TextSize = 12
+		button.Parent = header
+	end
 	if #ids > #state.equipped then
 		note(#state.equipped * 2 + 1, "Not on your team")
 	end
@@ -217,7 +293,9 @@ function menus.Companions()
 		local inTeam = table.find(state.equipped, id) ~= nil
 		local detail = string.format("%s    Lv. %d    DPS %s", Theme.className(companion), owned.level, Formulas.short(Formulas.companionDps(id, owned, state)))
 		row(index * 2, 76, {
-			Theme.portrait(id, UDim2.fromOffset(10, 11), UDim2.fromOffset(54, 54), Formulas.rarity(id, owned)),
+			Theme.infoPortrait(id, UDim2.fromOffset(10, 11), 54, Formulas.rarity(id, owned), function()
+				actions.heroInfo(id)
+			end),
 			Theme.rarityText(Formulas.rarity(id, owned), text(companion.Name, 16, Theme.Text, UDim2.fromOffset(76, 8), UDim2.fromOffset(150, 20), { Font = Theme.Bold })),
 			text(Theme.stars(Formulas.stars(owned.dupes)), 15, Theme.Gold, UDim2.fromOffset(230, 8), UDim2.fromOffset(96, 20)),
 			text(detail, 13, Theme.Text, UDim2.fromOffset(76, 30), UDim2.new(1, -424, 0, 18)),
@@ -227,7 +305,7 @@ function menus.Companions()
 			end),
 			if owned.from then Theme.button("Borrow another", Theme.Accent, UDim2.new(1, -258, 0.5, -19), UDim2.fromOffset(152, 38), function()
 				actions.openMenu("Borrow")
-			end) else Theme.levelButton(owned, UDim2.new(1, -258, 0.5, -19), UDim2.fromOffset(152, 38), live, function(levels)
+			end) else Theme.levelButton(id, owned, UDim2.new(1, -258, 0.5, -19), UDim2.fromOffset(152, 38), live, function(levels)
 				actions.levelUp(id, levels)
 			end),
 			Theme.button(if inTeam then "Remove" else "Add", if inTeam then Theme.Off else Theme.Accent, UDim2.new(1, -98, 0.5, -19), UDim2.fromOffset(88, 38), request("equip", id)),
@@ -236,9 +314,35 @@ function menus.Companions()
 end
 
 -- These lay out the whole window themselves and hand back their scrolling list, if any.
-local screens = { Gacha = GachaScreen, Forge = Forge, Artifacts = ArtifactScreen, Profile = ProfileScreen }
+local screens = { Gacha = GachaScreen, Forge = Forge, Artifacts = ArtifactScreen, Profile = ProfileScreen, Shop = ShopScreen, Pets = { draw = ShopScreen.drawPets }, Rewards = RewardsScreen }
 
 function menus.Upgrades()
+	-- The player's own level, what it has given the party so far, and what comes next.
+	local bonus = Formulas.levelBonuses(state.level)
+	local have = { string.format("x%.2f attack", bonus.Attack * (1 + GameConfig.DamagePerPlayerLevel * (state.level - 1))) }
+	for _, stat in { "Crit", "CritDamage", "Speed", "Cooldown" } do
+		if bonus[stat] > 0 then
+			table.insert(have, string.format("%s%d%% %s", if stat == "Cooldown" then "-" else "+", bonus[stat] * 100 + 0.5, GameConfig.GearStats[stat]))
+		end
+	end
+	local ahead, level = {}, state.level
+	for _ = 1, 4 do
+		local at, what = Formulas.nextLevelBonus(level)
+		table.insert(ahead, string.format("Level %d: %s", at, what))
+		level = at
+	end
+	local needed = Formulas.xpToNext(state.level)
+	row(0, 112, {
+		Theme.levelBadge(state.level, UDim2.fromOffset(12, 14), 44),
+		text("Your level makes the whole party stronger", 16, Theme.Gold, UDim2.fromOffset(70, 8), UDim2.new(1, -84, 0, 20), { Font = Theme.Bold }),
+		text("So far: " .. table.concat(have, ", "), 13, Theme.Text, UDim2.fromOffset(70, 30), UDim2.new(1, -84, 0, 18)),
+		Theme.frame(Theme.Night, UDim2.fromOffset(70, 53), UDim2.new(1, -84, 0, 8), {
+			Theme.round(),
+			Theme.frame(Theme.Gold, UDim2.new(), UDim2.fromScale(math.clamp(state.xp / needed, 0, 1), 1), { Theme.round() }),
+		}),
+		text(table.concat(ahead, "     "), 12, Theme.Text, UDim2.fromOffset(14, 68), UDim2.new(1, -28, 0, 18), { Name = "Ahead", Font = Theme.Bold }),
+		text("Levels start over with a rebirth. Wisdom and XP pets bring them back faster.", 12, Theme.Muted, UDim2.fromOffset(14, 88), UDim2.new(1, -28, 0, 16)),
+	}).Name = "PlayerLevel"
 	local slot = GameConfig.Slots[state.slots + 1]
 	if slot then
 		actionRow(1, "Companion slot " .. state.slots + 1, "Needs level " .. slot.Level, Theme.Text, "$" .. Formulas.short(slot.Cost), state.level >= slot.Level, request("buySlot"), slot.Cost)
@@ -246,12 +350,13 @@ function menus.Upgrades()
 		actionRow(1, "Companion slots", "You have all " .. state.slots, Theme.Text, "Max", false, request("buySlot"))
 	end
 	local magnet = GameConfig.MagnetPet[state.magnet + 1]
-	local reach = "Pickup reach " .. Formulas.pickupRadius(state.magnet)
 	if magnet then
-		local title = if state.magnet == 0 then "Get the magnet pet" else "Magnet pet level " .. state.magnet + 1
-		actionRow(2, title, reach .. " > " .. magnet.Radius, Theme.Text, "$" .. Formulas.short(magnet.Cost), true, request("buyMagnet"), magnet.Cost)
+		actionRow(2, "Vac pet", string.format("Needs level %d. Fetches money within %d studs behind and beside you, %d a second", magnet.Level, magnet.Radius, magnet.Rate), Theme.Text, "$" .. Formulas.short(magnet.Cost), state.level >= magnet.Level, request("buyMagnet"), magnet.Cost)
 	else
-		actionRow(2, "Magnet pet", reach, Theme.Text, "Max", false, request("buyMagnet"))
+		local vac = Formulas.vac(Formulas.vacNumber(state))
+		actionRow(2, vac.Name, string.format("Fetches money within %d studs, %s", vac.Radius, if vac.Rate >= 60 then "all at once" else vac.Rate .. " coins a second"), Theme.Text, if vac.Rate >= 60 then "The best one" else "Faster ones", vac.Rate < 60, function()
+			actions.openMenu("Shop")
+		end)
 	end
 end
 
@@ -325,11 +430,66 @@ function menus.Zones()
 			end)
 		end, coming.UnlockCost)
 	end
-	for index = state.zone, math.max(1, state.zone - ZONES_LISTED + 1), -1 do
+	local function zoneRow(index)
 		local zone = Formulas.zone(index)
 		local title = string.format("%s   Lv. %d to %d", zone.Name, zone.MinLevel, zone.MaxLevel)
 		local detail = advice(index) .. "   " .. (if index == here then "You are here" else "Boss Lv. " .. zone.MaxLevel + GameConfig.Boss.LevelsAboveZone)
-		actionRow(2 + state.zone - index, title, detail, zone.Color:Lerp(Theme.Text, 0.4), if index == here then "Here" else "Travel", index ~= here, request("travel", index))
+		actionRow(3 + 2 * (state.zone - index), title, detail, zone.Color:Lerp(Theme.Text, 0.4), if index == here then "Here" else "Travel", index ~= here, request("travel", index))
+	end
+	if state.zone > 10 then
+		-- Straight to any zone by its number.
+		local box = make("TextBox", {
+			Name = "ZoneNumber", BackgroundColor3 = Theme.Night, Position = UDim2.new(1, -262, 0.5, -17), Size = UDim2.fromOffset(100, 34), ClearTextOnFocus = false,
+			Font = Theme.Bold, TextSize = 16, TextColor3 = Theme.Text, PlaceholderText = "1 to " .. state.zone, PlaceholderColor3 = Theme.Muted, Text = zoneTyped,
+		}, { Theme.corner(10), Theme.stroke(Theme.Line, 1.5) })
+		local function go()
+			local number = tonumber(box.Text)
+			if number and number % 1 == 0 and number >= 1 and number <= state.zone then
+				zoneTyped, box.Text = "", ""
+				actions.request("travel", number)
+			else
+				Interface.toast("Type a zone from 1 to " .. state.zone .. ".")
+			end
+		end
+		-- Nothing is rebuilt while the player types, or the box would vanish under the keyboard.
+		box.Focused:Connect(function()
+			typing = true
+		end)
+		box.FocusLost:Connect(function(enter)
+			typing, zoneTyped = false, box.Text
+			if enter then
+				go()
+			end
+		end)
+		row(2, 50, {
+			text("🧭  Go to any zone you have opened", 15, Theme.Text, UDim2.fromOffset(14, 0), UDim2.new(1, -290, 1, 0), { Font = Theme.Bold }),
+			box,
+			Theme.button("Go", Theme.Good, UDim2.new(1, -154, 0.5, -17), UDim2.fromOffset(142, 34), go),
+		}).Name = "GoTo"
+	end
+	local oldest = math.max(1, state.zone - ZONES_LISTED + 1)
+	for index = state.zone, oldest, -1 do
+		zoneRow(index)
+	end
+	-- Everything older, newest block first.
+	local last = oldest - 1
+	while last >= 1 do
+		local first = (last - 1) // ZONE_BLOCK * ZONE_BLOCK + 1
+		local open = zoneBlock == first
+		local inside = here >= first and here <= last
+		local fold = Theme.button(string.format("%s   Zones %d to %d%s", if open then "▾" else "▸", first, last, if inside then "   (you are here)" else ""), if open then Theme.Accent else Theme.Row, UDim2.new(), UDim2.new(1, -12, 0, 42), function()
+			zoneBlock = if open then nil else first
+			actions.redraw()
+		end)
+		fold.Name = "Zones" .. first
+		fold.LayoutOrder = 2 + 2 * (state.zone - last) -- just before the first zone inside
+		fold.Parent = list
+		if open then
+			for index = last, first, -1 do
+				zoneRow(index)
+			end
+		end
+		last = first - 1
 	end
 end
 
@@ -344,9 +504,8 @@ end
 function menus.Rebirth()
 	local needed, coins = Formulas.rebirthZone(state), Formulas.rebirthCoins(state.zone)
 	local ready = state.zone >= needed
-	local pending = if ready then string.format("Rebirth now for %s coins. Zone %d would give %s.", Formulas.short(coins), state.zone + 1, Formulas.short(Formulas.rebirthCoins(state.zone + 1)))
-		else string.format("Open Zone %d to rebirth for %s coins", needed, Formulas.short(Formulas.rebirthCoins(needed)))
-	actionRow(1, string.format("🌀 %s rebirth coins", Formulas.short(state.coins)), pending, Theme.Gold, if rebirthArmed then "Press to confirm" else "Rebirth", ready, function()
+	-- The prize is the biggest thing on the page.
+	local button = Theme.button(if rebirthArmed then "Press to confirm" else "Rebirth", if not ready then Theme.Off elseif rebirthArmed then Theme.Danger else Theme.Good, UDim2.new(1, -216, 0, 62), UDim2.fromOffset(200, 58), function()
 		if not ready then
 			Interface.toast("Open Zone " .. needed .. " first.")
 		elseif rebirthArmed then
@@ -361,6 +520,18 @@ function menus.Rebirth()
 			actions.redraw()
 		end
 	end)
+	button.Label.TextSize = 20
+	local prize = row(1, 136, {
+		Theme.stroke(Theme.Gold, if ready then 2.5 else 1, if ready then 0 else 0.6),
+		text(if ready then "REBIRTH NOW AND YOU GAIN" else string.format("OPEN ZONE %d TO REBIRTH FOR", needed), 13, if ready then Theme.Text else Theme.Muted, UDim2.fromOffset(18, 10), UDim2.fromOffset(400, 18), { Font = Theme.Black }),
+		text("🌀 +" .. Formulas.short(if ready then coins else Formulas.rebirthCoins(needed)), 52, if ready then Theme.Gold else Theme.Muted, UDim2.fromOffset(16, 30), UDim2.fromOffset(460, 60), { Name = "Gain", Font = Theme.Black, TextStrokeTransparency = 0.4 }),
+		text(if ready then string.format("rebirth coins.  Zone %d would give <font color=\"#%s\"><b>+%s</b></font>.", state.zone + 1, Theme.Gold:ToHex(), Formulas.short(Formulas.rebirthCoins(state.zone + 1))) else string.format("rebirth coins.  You are at Zone %d.", state.zone), 15, Theme.Text, UDim2.fromOffset(18, 98), UDim2.fromOffset(460, 22), { Name = "Next", RichText = true }),
+		text("You have", 12, Theme.Muted, UDim2.new(1, -216, 0, 10), UDim2.fromOffset(200, 16), { TextXAlignment = Enum.TextXAlignment.Center }),
+		text("🌀 " .. Formulas.short(state.coins), 20, Theme.Gold, UDim2.new(1, -216, 0, 28), UDim2.fromOffset(200, 26), { Name = "Coins", Font = Theme.Black, TextXAlignment = Enum.TextXAlignment.Center }),
+		button,
+	})
+	prize.Name = "Prize"
+	prize.BackgroundColor3 = if ready then Color3.fromRGB(74, 52, 96) else Theme.Row
 	note(2, "Starts over: cash, player level, zones, companion levels.   Kept: companions, stars, gear, slots, magnet, dust.")
 	row(3, 40, {
 		text("Rebirth upgrades last for good", 13, Theme.Muted, UDim2.fromOffset(14, 0), UDim2.new(1, -430, 1, 0)),
@@ -376,7 +547,7 @@ function menus.Rebirth()
 		local count, total = Formulas.affordPerk(perk.Id, level, Theme.picked.perk, state.coins)
 		local gain = math.max(count, 1)
 		local detail = perkText(perk, level) .. (if cost then "  >  " .. perkText(perk, level + gain) else "") .. "  " .. perk.Text
-		local label = if not cost then "Max" else (if count > 1 then "+" .. count .. "   " else "") .. "🌀 " .. Formulas.short(if count > 0 then total else cost)
+		local label = if not cost then "Max" else (if count > 0 then "+" .. count .. " Lv.  " else "") .. "🌀 " .. Formulas.short(if count > 0 then total else cost)
 		actionRow(3 + index, string.format("%s  %s   Lv. %d", perk.Icon, perk.Name, level), detail, Theme.Text, label, count > 0, request("buyPerk", { id = perk.Id, levels = Theme.picked.perk }))
 	end
 end
@@ -431,7 +602,7 @@ end
 
 -- Heroes of friends and group members. The list is asked for once each time the menu opens.
 function menus.Borrow()
-	note(1, "A borrowed hero takes a place in your team. It keeps its stars and gear, and fights at your highest hero level.")
+	note(1, "Friends lend the heroes on their profile. A borrowed one keeps its stars and gear, and fights at your highest hero level.")
 	if not borrowList then
 		note(2, "Looking for friends who play...")
 		if not borrowAsked then
@@ -490,7 +661,7 @@ function menus.Borrow()
 end
 
 function menus.Dev()
-	note(0, "Only you and testers see this. Everything except infinite cash is saved to your progress.")
+	note(0, (if GameConfig.TestBuild then "Test build: everyone in this game has these tools. " else "Only you and testers see this. ") .. "Shop items last until you leave.")
 	actionRow(1, "Infinite cash", if state.infiniteCash then "On: everything is free" else "Off", Theme.Gold, if state.infiniteCash then "Turn off" else "Turn on", true, request("devCash"))
 	local lowest, copies = GameConfig.Training.MaxLevel, math.huge
 	for _, id in state.equipped do
@@ -501,7 +672,7 @@ function menus.Dev()
 		{ "level", "Player level", state.level },
 		{ "zone", "Zones open", state.zone },
 		{ "slots", "Companion slots", state.slots },
-		{ "magnet", "Magnet pet level", state.magnet },
+		{ "magnet", "Vac pet", state.magnet },
 		{ "training", "Team level (lowest)", if #state.equipped == 0 then "no team" else lowest },
 		{ "copies", "Team extra copies (lowest)", if #state.equipped == 0 then "no team" else copies },
 	}
@@ -516,12 +687,16 @@ function menus.Dev()
 		end
 		row(1 + index, 48, children)
 	end
-	actionRow(10, "Unlock everything", "Every companion, plus one more of every piece of gear", Theme.Text, "Give me all", true, request("devUnlockAll"))
+	actionRow(0, "Unlock everything", "All zones, slots, heroes at level 100, gear, artifacts, pets and plenty to spend", Theme.Gold, "Unlock all", true, request("devEverything"))
+	actionRow(10, "Heroes and gear", "Every companion, plus one more of every piece of gear", Theme.Text, "Give me all", true, request("devUnlockAll"))
 	actionRow(11, "Roll tickets", "You have " .. state.tickets, Theme.Text, "Add 10", true, request("devTickets"))
+	actionRow(12, "Login rewards", string.format("%d claimed. Makes the next day's reward ready now.", state.login.claimed), Theme.Text, "Skip a day", true, request("devLogin"))
 	actionRow(12, "Dust", "You have " .. Formulas.short(state.dust), Theme.Text, "Add 1000", true, request("devDust"))
 	actionRow(13, "Rebirth coins", "You have " .. Formulas.short(state.coins), Theme.Text, "Add more", true, request("devCoins"))
 	actionRow(13, "Essence", "You have " .. Formulas.short(state.essence), Theme.Text, "Add 20K", true, request("devEssence"))
-	actionRow(13, "Artifacts", "Every artifact, so you can try the looks", Theme.Text, "Give me all", true, request("devArtifacts"))
+	actionRow(13, "Artifacts", "Every artifact and accessory, so you can try the looks", Theme.Text, "Give me all", true, request("devArtifacts"))
+	actionRow(13, "Treasure chest", "Puts one in this zone now", Theme.Text, "Place it", true, request("devChest"))
+	actionRow(1, "Ultimates without cooldown", if state.endlessUltimates then "On: use them again right away" else "Off", Theme.Gold, if state.endlessUltimates then "Turn off" else "Turn on", true, request("devUltimates"))
 	actionRow(14, "Preview the Legendary animation", "Only plays the animation. You do not win anything.", Theme.Gold, "Play", true, function()
 		Reveal.play({
 			{ id = "c1" }, { id = "c2" }, { id = "u1" }, { id = "c3" }, { id = "r1" },
@@ -530,6 +705,9 @@ function menus.Dev()
 	end)
 	actionRow(15, "Preview the Ultimate animation", "Only plays the animation. You do not win anything.", Theme.Gold, "Play", true, function()
 		Reveal.play({ { id = "r2" }, { id = "x1", new = true } })
+	end)
+	actionRow(15, "Preview the Mythic animation", "Only plays the animation. You do not win anything.", Theme.Gold, "Play", true, function()
+		Reveal.play({ { id = "Ring_Rare" }, { id = "Weapon_Mythic", new = true } })
 	end)
 	actionRow(16, "Selector guarantee", "Puts the selector one roll away from the companion you picked", Theme.Text, "Almost there", true, request("devPity"))
 	actionRow(17, "Reset my progress", "Back to a brand new player. This cannot be undone.", Theme.Danger, if resetArmed then "Press to confirm" else "Reset", true, function()
@@ -543,26 +721,124 @@ function menus.Dev()
 	end)
 end
 
-local function draw(fromTop)
+-- Roblox draws its chat over everything, and the chat takes the clicks meant for what is under it. So it steps aside while
+-- a menu or the roll animation is on screen.
+local chatShown, revealing = true, false
+local function updateChat()
+	local show = not (window.Visible or revealing)
+	if show ~= chatShown then
+		chatShown = show
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, show)
+	end
+end
+
+-- A list is known by its name and, if it shows one of several pages, that page.
+local function lists()
+	local found = {}
+	for _, item in content:GetDescendants() do
+		if item:IsA("ScrollingFrame") then
+			found[item.Name .. (item:GetAttribute("Page") or "")] = item
+		end
+	end
+	return found
+end
+
+local function scrolls()
+	local places = {}
+	for name, item in lists() do
+		places[name] = waiting[item] or item.CanvasPosition
+	end
+	return places
+end
+
+-- Puts the lists back where they were. A list that measures its own rows only knows its length a moment later, and until
+-- then it would jump to the top, so it is given enough length for that moment.
+local function restore(places)
+	table.clear(waiting)
+	for name, item in lists() do
+		local place = places[name]
+		if place and place.Y > 0 then
+			local size = item.CanvasSize
+			waiting[item] = place
+			if item.AutomaticCanvasSize ~= Enum.AutomaticSize.None then
+				item.CanvasSize = UDim2.fromOffset(0, place.Y / windowScale.Scale + WINDOW_SIZE.Y)
+			end
+			item.CanvasPosition = place
+			task.delay(0.05, function()
+				if waiting[item] then
+					item.CanvasSize = size
+					item.CanvasPosition = place
+					waiting[item] = nil
+				end
+			end)
+		end
+		item:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+			if not waiting[item] then
+				lastScroll = os.clock()
+			end
+		end)
+	end
+end
+
+-- The info of one hero over the Companions menu or the gear window, with a way back to the same place there.
+local function drawInfo()
+	local ids = {}
+	for id in state.companions do
+		table.insert(ids, id)
+	end
+	for _, id in state.equipped do
+		if not state.companions[id] then
+			table.insert(ids, id) -- borrowed
+		end
+	end
+	table.sort(ids, function(a, b)
+		local first, second = rosterOrder[a] or math.huge, rosterOrder[b] or math.huge
+		return if first == second then a < b else first < second
+	end)
+	list = GachaScreen.drawInfo(content, state, openInfo, ids, function(id)
+		openInfo = id
+		actions.redraw(true)
+	end, function()
+		openInfo = nil
+		actions.redraw(true, infoReturn)
+	end, function()
+		local id = openInfo
+		openInfo = nil
+		if openCompanion == id then
+			actions.redraw(true, infoReturn)
+		else
+			actions.openCompanion(id)
+		end
+	end)
+	local color = Theme.rarityColor(Formulas.rarity(openInfo, Formulas.owned(state, openInfo)))
+	windowTitle.Text, windowTitle.TextColor3 = Formulas.getCompanion(openInfo).Name .. "   ·   Info", color
+	windowStroke.Color = Theme.Line
+end
+
+local function drawWindow()
 	window.Visible = state ~= nil and (openMenu ~= nil or openCompanion ~= nil)
+	updateChat()
 	table.clear(liveUpdates)
-	local scroll = if list and not fromTop then list.CanvasPosition else Vector2.new()
 	Theme.clear(content)
 	list = nil
 	if not window.Visible then
 		return
 	end
+	if openInfo and Formulas.owned(state, openInfo) then
+		return drawInfo()
+	end
+	openInfo = nil
 	if openCompanion then
 		if not Formulas.owned(state, openCompanion) then
 			openCompanion = nil
-			return draw()
+			return drawWindow()
 		end
 		local title, color = CompanionWindow.draw(content, openCompanion, state, actions, live)
 		windowTitle.Text, windowTitle.TextColor3 = title, color
 		windowStroke.Color = Theme.Line
 		return
 	end
-	windowTitle.Text = if openMenu == "Dev" then "Dev tools" elseif openMenu == "Borrow" then "Borrow a hero" elseif openMenu == "Profile" then ProfileScreen.title() else openMenu
+	windowTitle.Text = if openMenu == "Dev" then "Dev tools" elseif openMenu == "Borrow" then "Borrow a hero" elseif openMenu == "Pets" then "My pets" elseif openMenu == "Profile" then ProfileScreen.title() else openMenu
 	windowTitle.TextColor3 = if openMenu == "Gacha" then Theme.Gold else Theme.Text
 	windowStroke.Color = if openMenu == "Gacha" then Theme.Gold else Theme.Line
 	if screens[openMenu] then
@@ -571,27 +847,73 @@ local function draw(fromTop)
 		list = Theme.list(content, UDim2.new(), UDim2.fromScale(1, 1))
 		menus[openMenu]()
 	end
-	if list then
-		list.CanvasPosition = scroll
-	end
+end
+
+-- Draws the window again. Its lists stay where they were scrolled, or go to the top, or to the given places.
+local function draw(fromTop, places)
+	places = places or (if fromTop then {} else scrolls())
+	drawWindow()
+	restore(places)
 end
 actions.redraw = draw
 
+-- For news from the server: a list that is being scrolled is left alone until it stops.
+local function drawNews()
+	if os.clock() - lastScroll > 0.25 then
+		draw()
+	elseif not redrawLater then
+		redrawLater = true
+		task.delay(0.3, function()
+			redrawLater = false
+			if not typing then
+				drawNews()
+			end
+		end)
+	end
+end
+
+function actions.heroInfo(id)
+	infoReturn = scrolls()
+	openInfo = id
+	draw(true)
+	Sounds.play("Open")
+end
+
+-- For answers that arrive late: only if that menu is still open.
+function actions.redrawIf(menu)
+	if openMenu == menu then
+		draw()
+	end
+end
+
 actions.toast = Interface.toast
 
+-- Opens the Artifacts menu at one kind of artifact.
+function actions.openArtifacts(slotName)
+	ArtifactScreen.open(slotName)
+	actions.openMenu("Artifacts")
+end
+
 local function show(menu, companion)
-	openMenu, openCompanion = menu, companion
+	openMenu, openCompanion, openInfo = menu, companion, nil
 	-- Opening the screen a notification points to is what clears it.
 	Notices.inspect(menu or companion)
 	Hud.renderNotices()
 	resetArmed, rebirthArmed = false, false
+	zoneBlock, zoneTyped, typing = nil, "", false
+	RewardsScreen.reset()
 	borrowList, borrowAsked, borrowFrom = nil, false, nil
 	table.clear(rosterOrder)
 	GachaScreen.reset()
 	Forge.reset()
 	ProfileScreen.reset(nil)
+	Confirm.close()
 	toast.Visible = false -- it would sit on the new window's title
 	draw(true)
+	-- The first look at each menu counts for an achievement.
+	if menu and state and table.find(Achievements.Menus, menu) and not state.stats.menus[menu] then
+		task.spawn(callServer, "visit", menu)
+	end
 	if window.Visible then
 		Sounds.play("Open")
 		windowPop.Scale = 0.94
@@ -610,8 +932,15 @@ end
 
 function Interface.render(newState)
 	local rebuilt = state == nil or newState.revision ~= state.revision
+	if not state then
+		Interface.toast(if newState.settings.hold then "Your team is holding back. Press F or the Attack button to let it fight." else "These heroes are yours. They fight once you walk around.")
+	end
 	if state and newState.level > state.level then
-		Interface.toast("Level up! You are now level " .. newState.level .. ".")
+		local before, now = Formulas.levelBadge(state.level), Formulas.levelBadge(newState.level)
+		-- The breakpoint that was passed last, if any.
+		local reached = newState.level // GameConfig.PlayerBonuses.Every * GameConfig.PlayerBonuses.Every
+		local _, gained = Formulas.nextLevelBonus(math.max(reached - 1, 0))
+		Banner.level(newState.level, if now ~= before then now else nil, if reached > state.level then gained else nil)
 		Effects.atPlayer("LevelUp")
 		Sounds.play("LevelUp")
 	end
@@ -627,7 +956,17 @@ function Interface.render(newState)
 	if rebuilt then
 		devButton.Visible = state.dev
 		Hud.render(state)
-		draw()
+		if not typing then
+			drawNews()
+		end
+		if not welcomed then
+			welcomed = true
+			-- Someone who comes back is shown the reward that is waiting. A new player gets to play first.
+			local _, _, ready = Formulas.nextLogin(state.login, (Formulas.today()))
+			if ready and state.login.claimed > 0 and not openMenu then
+				actions.openMenu("Rewards")
+			end
+		end
 	else
 		for _, update in liveUpdates do
 			update(state.cash)
@@ -635,12 +974,37 @@ function Interface.render(newState)
 	end
 end
 
--- Something worth shouting about: gear or an artifact found (winner is then the dust for a repeat), an achievement, an invite (id is then the user id), or a Legendary or Ultimate won by someone else in the server.
+-- A card for an artifact or accessory that is new to the player. It ends up in the Artifacts button.
+local function showLoot(id, title, detail)
+	local item = Formulas.getArtifact(id) or Formulas.getAccessory(id)
+	Loot.show({
+		picture = function(position, pixels)
+			return Theme.artifactPicture(id, position, UDim2.fromOffset(pixels, pixels))
+		end,
+		title = title,
+		name = item.Name,
+		detail = detail,
+		color = Theme.rarityColor(item.Rarity),
+		menu = "Artifacts",
+	})
+end
+
+-- Something worth shouting about: gear found (winner is then its new star, if any, and winnerId is true for the first copy ever), an artifact or accessory found (the dust for a repeat), a chest nearby, an achievement, an invite (id is then the user id), or a top prize won by someone else in the server.
 -- The winner is left out because their own animation shows it.
 function Interface.news(kind, id, winner, winnerId)
 	if kind == "boss" then
 		Interface.toast("👑 The " .. id .. " boss has appeared at the far end!")
 		Sounds.play("Notify")
+		return
+	end
+	if kind == "bossReset" then
+		Interface.toast("⏱ Time is up! The " .. id .. " is back at full health. Click it to try again.")
+		Sounds.play("Deny")
+		return
+	elseif kind == "bought" then
+		Interface.toast("Thank you! " .. Formulas.getShopItem(id).Name .. " is yours for good.")
+		Effects.atPlayer("LevelUp")
+		Sounds.play("Learn")
 		return
 	end
 	if kind == "invite" then
@@ -651,7 +1015,26 @@ function Interface.news(kind, id, winner, winnerId)
 	if kind == "artifact" then
 		local artifact = Formulas.getArtifact(id)
 		Effects.atPlayer("Gear", Theme.rarityColor(artifact.Rarity))
-		Interface.toast(if winner then string.format("Another %s: +%s dust.", artifact.Name, Formulas.short(winner)) else string.format("Artifact found: %s!  %s", artifact.Name, Formulas.artifactText(id)))
+		if winner then
+			Interface.toast(string.format("Another %s: +%s dust.", artifact.Name, Formulas.short(winner)))
+		else
+			showLoot(id, "NEW ARTIFACT", Formulas.artifactText(id))
+		end
+		Sounds.play("Learn")
+		return
+	end
+	if kind == "chest" then
+		Interface.toast("🎁 A treasure chest appeared in this zone! Look for the golden beam.")
+		Sounds.play("Notify")
+		return
+	elseif kind == "accessory" then
+		local accessory = Formulas.getAccessory(id)
+		Effects.atPlayer("Gear", Theme.rarityColor(accessory.Rarity))
+		if winner then
+			Interface.toast(string.format("Another %s: +%s dust.", accessory.Name, Formulas.short(winner)))
+		else
+			showLoot(id, "NEW ACCESSORY", accessory.Rarity .. " " .. accessory.Slot:lower())
+		end
 		Sounds.play("Learn")
 		return
 	end
@@ -667,7 +1050,20 @@ function Interface.news(kind, id, winner, winnerId)
 	if kind == "found" then
 		Sounds.play("Notify")
 		Effects.atPlayer("Gear", Theme.rarityColor(item.Rarity))
-		Interface.toast("A monster dropped " .. item.Name .. "!  " .. Formulas.gearText(id))
+		if winnerId == true or winner then
+			Loot.show({
+				picture = function(position, pixels)
+					return Theme.picture(id, position, pixels)
+				end,
+				title = if winner then "NOW " .. string.rep("★", winner) else "NEW GEAR",
+				name = item.Name,
+				detail = Formulas.gearText(id, winner or Formulas.gearStars(state, id)),
+				color = Theme.rarityColor(item.Rarity),
+				stat = item.Stat,
+			})
+			return
+		end
+		Interface.toast("A monster dropped another " .. item.Name .. ".")
 	elseif winnerId ~= player.UserId then
 		Sounds.play("Notify")
 		Interface.toast("★ " .. winner .. " just won " .. (if item.Rarity == "Ultimate" then "the Ultimate hero " else "") .. item.Name .. "! ★")
@@ -679,10 +1075,11 @@ local function fitToScreen(gui, hudScales, windowScale, holder)
 	local function fit()
 		local size = gui.AbsoluteSize
 		if size.X > 0 and size.Y > 0 then
-			local hudScale = math.clamp(size.Y / 660, 0.7, 1.25)
+			local hudScale = math.clamp(math.min(size.Y / 660, size.X / 1040), 0.7, 1.25)
 			for _, scale in hudScales do
 				scale.Scale = hudScale
 			end
+			Hud.fit(size.X, hudScale)
 			windowScale.Scale = math.min(1.25, (size.X - 16) / WINDOW_SIZE.X, (size.Y - 16) / WINDOW_SIZE.Y)
 			-- Centred, but moved right when needed to keep the team in view.
 			local width = WINDOW_SIZE.X * windowScale.Scale
@@ -704,6 +1101,11 @@ function Interface.enterPortal(zone, isOpen)
 	if not window.Visible then
 		show("Zones", nil)
 	end
+end
+
+-- The player arrived in another zone. zone is from Formulas.zone.
+function Interface.enterZone(zone)
+	Banner.zone(zone)
 end
 
 function Interface.start(call, remotes)
@@ -729,6 +1131,7 @@ function Interface.start(call, remotes)
 
 	local hud = make("Frame", { Name = "Hud", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) })
 	Hud.build(hud, actions)
+	Banner.build(hud)
 	-- Each HUD piece has its own scale so it stays pinned to its screen edge.
 	local hudScales = {}
 	for _, piece in hud:GetChildren() do
@@ -741,6 +1144,10 @@ function Interface.start(call, remotes)
 	end)
 	devButton.Visible = false
 	devButton.Parent = hud
+	if GameConfig.TestBuild then
+		-- Always in sight, so nobody forgets to turn it off for the release.
+		text("TEST BUILD", 11, Theme.Danger, UDim2.new(0, 0, 1, 2), UDim2.fromOffset(80, 14), { Name = "TestBuild", Font = Theme.Black, TextStrokeTransparency = 0.4, Parent = devButton })
+	end
 
 	windowTitle = text("", 21, Theme.Text, UDim2.fromOffset(18, 10), UDim2.new(1, -80, 0, 32), { Font = Theme.Black })
 	content = make("Frame", { Name = "Content", BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 52), Size = UDim2.fromOffset(720, 410) })
@@ -757,7 +1164,7 @@ function Interface.start(call, remotes)
 		end),
 		content,
 	}, { Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5) })
-	local windowScale = make("UIScale", {})
+	windowScale = make("UIScale", {})
 	local holder = make("Frame", {
 		Name = "WindowHolder",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -767,6 +1174,7 @@ function Interface.start(call, remotes)
 		ZIndex = 5,
 	}, { windowScale, window })
 	window.Visible = false
+	Confirm.start(window)
 
 	toast = text("", 16, Theme.Text, UDim2.new(0.5, 0, 0, 44), UDim2.fromOffset(440, 50), {
 		Name = "Toast",
@@ -789,6 +1197,16 @@ function Interface.start(call, remotes)
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, { hud, holder, toast })
 	gui.Parent = player:WaitForChild("PlayerGui")
+	table.insert(hudScales, make("UIScale", { Parent = Loot.start(gui, Hud.button) }))
+	Reveal.onChange = function(open)
+		revealing = open
+		updateChat()
+	end
+	-- A smaller chat leaves more of the screen to the game.
+	local chat = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+	if chat then
+		chat.WidthScale, chat.HeightScale = 0.8, 0.6
+	end
 	Reveal.start(gui)
 	GachaScreen.start()
 

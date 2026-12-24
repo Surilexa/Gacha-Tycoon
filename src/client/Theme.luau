@@ -5,6 +5,8 @@ local TweenService = game:GetService("TweenService")
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 local Formulas = require(game:GetService("ReplicatedStorage").Shared.Formulas)
 local ArtifactModels = require(game:GetService("ReplicatedStorage").Shared.ArtifactModels)
+local GearModels = require(script.Parent.GearModels)
+local Glyphs = require(script.Parent.Glyphs)
 local Rig = require(script.Parent.Rig)
 local Sounds = require(script.Parent.Sounds)
 
@@ -75,28 +77,47 @@ local CHROME = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.86, Color3.fromRGB(184, 116, 255)),
 	ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 96, 168)),
 })
+-- The same for Mythic equipment, in molten red.
+local MOLTEN = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(196, 16, 36)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(255, 62, 58)),
+	ColorSequenceKeypoint.new(0.46, Color3.fromRGB(255, 196, 170)),
+	ColorSequenceKeypoint.new(0.54, Color3.fromRGB(255, 196, 170)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 62, 58)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(196, 16, 36)),
+})
 local rainbows = {}
-function Theme.rainbow(motion, transparency)
-	local gradient = make("UIGradient", { Name = "Rainbow", Rotation = 20, Color = CHROME, Transparency = NumberSequence.new(transparency or 0) })
+function Theme.rainbow(motion, transparency, rarity)
+	local gradient = make("UIGradient", { Name = "Rainbow", Rotation = 20, Color = if rarity == "Mythic" then MOLTEN else CHROME, Transparency = NumberSequence.new(transparency or 0) })
 	table.insert(rainbows, { gradient = gradient, motion = motion, added = os.clock() })
 	return gradient
 end
 
+-- Whether a rarity gets the moving colours.
+function Theme.isTop(rarity)
+	return rarity == "Ultimate" or rarity == "Mythic"
+end
+
+-- The ribbon over a top prize.
+function Theme.rarityTitle(rarity)
+	return if Theme.isTop(rarity) then "✦  " .. rarity:upper() .. "  ✦" else "★  " .. rarity:upper() .. "  ★"
+end
+
 -- A border in a rarity's colour.
 function Theme.rarityStroke(rarity, thickness, transparency)
-	if rarity ~= "Ultimate" then
+	if not Theme.isTop(rarity) then
 		return Theme.stroke(Theme.rarityColor(rarity), thickness, transparency)
 	end
 	local stroke = Theme.stroke(Color3.new(1, 1, 1), (thickness or 1) + 1, 0)
-	Theme.rainbow("turn").Parent = stroke
+	Theme.rainbow("turn", 0, rarity).Parent = stroke
 	return stroke
 end
 
 -- A label in a rarity's colour.
 function Theme.rarityText(rarity, label)
-	if rarity == "Ultimate" then
+	if Theme.isTop(rarity) then
 		label.TextColor3 = Color3.new(1, 1, 1)
-		Theme.rainbow("slide").Parent = label
+		Theme.rainbow("slide", 0, rarity).Parent = label
 	else
 		label.TextColor3 = Theme.rarityColor(rarity)
 	end
@@ -148,6 +169,35 @@ function Theme.hover(button, stroke, normal, bright)
 	end)
 end
 
+-- A hero's picture that opens their info. It grows a little under the mouse, and the "i" tells phone players to press it.
+function Theme.infoPortrait(id, position, pixels, rarity, onClick)
+	local grow = make("UIScale", {})
+	local button = make("TextButton", {
+		Name = "Info_" .. id,
+		Text = "",
+		BackgroundTransparency = 1,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = position + UDim2.fromOffset(pixels / 2, pixels / 2),
+		Size = UDim2.fromOffset(pixels, pixels),
+		ZIndex = 3,
+	}, {
+		grow,
+		Theme.portrait(id, UDim2.new(), UDim2.fromScale(1, 1), rarity),
+		Theme.frame(Theme.Accent, UDim2.new(1, -10, 0, -6), UDim2.fromOffset(16, 16), {
+			Theme.round(),
+			Theme.text("i", 12, Theme.Text, UDim2.new(), UDim2.fromScale(1, 1), { Font = Theme.Black, TextXAlignment = Enum.TextXAlignment.Center }),
+		}, { Name = "Mark", ZIndex = 4 }),
+	})
+	button.MouseEnter:Connect(function()
+		TweenService:Create(grow, TweenInfo.new(0.12), { Scale = 1.12 }):Play()
+	end)
+	button.MouseLeave:Connect(function()
+		TweenService:Create(grow, TweenInfo.new(0.15), { Scale = 1 }):Play()
+	end)
+	button.Activated:Connect(onClick)
+	return button
+end
+
 function Theme.button(content, color, position, size, onClick)
 	local stroke = Theme.stroke(color:Lerp(Theme.Text, 0.35), 1.5, 0.4)
 	local button = make("TextButton", {
@@ -191,27 +241,38 @@ end
 
 -- The button that buys levels for a companion: as many as were picked, or fewer when the cash runs out.
 -- live runs an update now and again whenever the cash changes.
-function Theme.levelButton(owned, position, size, live, onClick)
+-- It turns golden, with a star, when the press teaches the companion something new.
+function Theme.levelButton(id, owned, position, size, live, onClick)
 	local button = Theme.button("", Theme.Off, position, size, function()
 		onClick(Theme.picked.level)
 	end)
 	button.Name = "LevelUp"
+	local lesson -- the level of the next ability
+	for _, index in Formulas.abilityOrder(id) do
+		local level = GameConfig.AbilityLevels[index]
+		if level > owned.level then
+			lesson = math.min(lesson or level, level)
+		end
+	end
 	live(function(cash)
 		if owned.level >= GameConfig.Training.MaxLevel then
 			button.Label.Text = "Max level"
 			return
 		end
 		local count, cost = Formulas.affordLevels(owned.level, Theme.picked.level, cash)
-		button.BackgroundColor3 = if count > 0 then Theme.Good else Theme.Off
-		-- Out of reach, so show what the next level costs.
-		button.Label.Text = (if count > 1 then "Level +" .. count else "Level up") .. "  $" .. Formulas.short(if count > 0 then cost else Formulas.trainCost(owned.level))
+		local golden = lesson ~= nil and count > 0 and owned.level + count >= lesson
+		button.BackgroundColor3 = if golden then Theme.Gold elseif count > 0 then Theme.Good else Theme.Off
+		button.Label.TextColor3 = if golden then Color3.fromRGB(74, 40, 4) else Theme.Text
+		-- The levels gained and what they cost together. Out of reach, it shows what the next level costs.
+		button.Label.Text = (if golden then "★ " else "") .. (if count > 0 then string.format("+%d Lv.", count) else "Level up") .. "  $" .. Formulas.short(if count > 0 then cost else Formulas.trainCost(owned.level))
 	end)
 	return button
 end
 
--- "⚔️ Melee" or "🎯 Ranged".
+-- How a companion fights and what it is for, such as "Ranged, support".
+local ROLES = { Damage = "damage", Support = "support", Debuff = "debuffer" }
 function Theme.className(companion)
-	return (if companion.Class == "Ranged" then "🎯 " else "⚔️ ") .. companion.Class
+	return companion.Class .. ", " .. ROLES[companion.Role]
 end
 
 -- For example "★★☆☆☆".
@@ -284,19 +345,86 @@ function Theme.compare(have, need)
 	return if have >= need then Color3.fromRGB(110, 230, 150) elseif have >= need * 0.4 then Theme.Gold else Color3.fromRGB(255, 122, 122)
 end
 
--- A square picture of any item. pixels is the drawn size, needed to scale the gear icons.
+-- The sign of a stat, which is the same on everything that gives it. behind is the colour it is drawn on.
+function Theme.statSign(stat, position, pixels, behind, color)
+	return Glyphs.draw(stat, color or Glyphs.StatColors[stat], behind or Theme.Night, position, UDim2.fromOffset(pixels, pixels))
+end
+
+-- What a piece of equipment looks like, without a background. Fills its parent.
+local gearLooks = {} -- [gear id] = the finished view, which is copied from then on
+function Theme.gearLook(id, transparency)
+	if not gearLooks[id] then
+		local gear = Formulas.getGear(id)
+		local camera = Instance.new("Camera")
+		camera.FieldOfView = 30
+		camera.CFrame = CFrame.lookAt(Vector3.new(2.2, 1.2, -9.6), Vector3.zero)
+		local view = make("ViewportFrame", {
+			Name = "Look_" .. id,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			Ambient = Color3.fromRGB(185, 182, 200),
+			LightColor = Color3.fromRGB(255, 246, 230),
+			LightDirection = Vector3.new(-0.6, -1, 1.4),
+			CurrentCamera = camera,
+		}, { camera })
+		for _, part in GearModels.build(gear, Theme.rarityColor(gear.Rarity)) do
+			part.Parent = view
+		end
+		gearLooks[id] = view
+	end
+	local copy = gearLooks[id]:Clone()
+	copy.CurrentCamera = copy:FindFirstChildOfClass("Camera")
+	copy.ImageTransparency = transparency or 0
+	return copy
+end
+
+-- A square with a piece of equipment: its look, its rarity's border and the sign of its stat in the corner. size is in
+-- pixels or in shares of the parent. Without an id it shows what belongs in that slot, faintly.
+function Theme.gearPicture(id, slotName, position, size, radius)
+	local gear = if id then Formulas.getGear(id) else nil
+	local color = if gear then Theme.rarityColor(gear.Rarity) else Theme.Line
+	return Theme.frame(if gear then color:Lerp(Theme.Night, 0.68) else Theme.Night, position, size, {
+		make("UICorner", { CornerRadius = UDim.new(radius or 0.2, 0) }),
+		if gear then Theme.rarityStroke(gear.Rarity, 2) else Theme.stroke(color, 1.5, 0.6),
+		Theme.gearLook(id or slotName .. "_Common", if gear then 0 else 0.7),
+		if gear then Theme.frame(Theme.Night, UDim2.fromScale(0.62, 0.62), UDim2.fromScale(0.42, 0.42), {
+			Theme.round(),
+			Theme.stroke(Glyphs.StatColors[gear.Stat], 1, 0.35),
+			Glyphs.draw(gear.Stat, Glyphs.StatColors[gear.Stat], Theme.Night, UDim2.fromScale(0.16, 0.16), UDim2.fromScale(0.68, 0.68)),
+		}, { Name = "Stat", ZIndex = 2 }) else nil,
+	})
+end
+
+-- A square picture of any item, pixels wide.
 function Theme.picture(id, position, pixels)
 	local size = UDim2.fromOffset(pixels, pixels)
 	if Formulas.getCompanion(id) then
 		return Theme.portrait(id, position, size)
 	end
-	local gear = Formulas.getGear(id)
-	local color = Theme.rarityColor(gear.Rarity)
-	return Theme.frame(color:Lerp(Theme.Night, 0.68), position, size, {
-		make("UICorner", { CornerRadius = UDim.new(0.2, 0) }),
-		Theme.stroke(color, 2),
-		Theme.text(Formulas.getGearSlot(gear.Slot).Icon, pixels * 0.56, Theme.Text, UDim2.new(), UDim2.fromScale(1, 1), { TextXAlignment = Enum.TextXAlignment.Center }),
-	})
+	return Theme.gearPicture(id, nil, position, size)
+end
+
+-- A small 3D view of a creature, seen from the front and a little to the side. Nil when there is no such model.
+function Theme.creature(name)
+	local rig = Rig.new(name, 1)
+	if not rig then
+		return nil
+	end
+	local middle, span = Vector3.new(0, rig.top * 0.48, 0), math.max(rig.top, GameConfig.CreatureSpan * 1.25)
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 30
+	camera.CFrame = CFrame.lookAt(middle + Vector3.new(0.75, 0.35, -1).Unit * span * 2.3, middle)
+	rig.model.Parent = nil
+	local view = make("ViewportFrame", {
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Ambient = Color3.fromRGB(190, 185, 200),
+		LightColor = Color3.fromRGB(255, 246, 230),
+		LightDirection = Vector3.new(-1, -1.5, 2),
+		CurrentCamera = camera,
+	}, { camera })
+	rig.model.Parent = view
+	return view
 end
 
 -- How to look at an artifact of each slot: the middle of it, how much has to fit, and from where.
@@ -305,11 +433,16 @@ local VIEWS = {
 	Necklace = { Vector3.new(0, -0.7, -0.5), 1.9, Vector3.new(0.2, 0.1, -1) },
 	Bracelet = { Vector3.new(0, 0.1, 0), 2, Vector3.new(-1, 0.4, -0.5) },
 	Weapon = { Vector3.new(0, 0.3, 0), 6.6, Vector3.new(0.25, 0, 1) },
+	Head = { Vector3.new(0, 0.85, 0), 4, Vector3.new(0.45, 0.3, -1) },
+	Face = { Vector3.new(0, 0.1, -0.4), 2.2, Vector3.new(0.35, 0.12, -1) },
+	Hand = { Vector3.new(0, 0.6, 0), 1.9, Vector3.new(0.4, 0.25, -1) },
+	Back = { Vector3.new(0, 0.6, 0), 9.5, Vector3.new(0.15, 0.05, 1) },
+	Outfit = { Vector3.new(0, -2, 0), 5.2, Vector3.new(0.4, 0.15, -1) },
 }
 
--- A small 3D view of an artifact. Dark while it has not been found.
+-- A small 3D view of an artifact or accessory. Dark while it has not been found.
 function Theme.artifactPicture(id, position, size, found)
-	local artifact = Formulas.getArtifact(id)
+	local artifact = Formulas.getArtifact(id) or Formulas.getAccessory(id)
 	local view = VIEWS[artifact.Slot]
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
@@ -335,8 +468,80 @@ function Theme.artifactPicture(id, position, size, found)
 	}, { ClipsDescendants = true })
 end
 
--- A player's own character with these artifact looks on. It takes a moment to load from Roblox, so the frame starts empty.
+-- Characters take a moment to load from Roblox and are then kept. This one waits. When Roblox has none, a player who is here
+-- is copied as they stand. Returns nil when that does not work either.
 local bodies = {} -- [user id] = the character without artifacts
+local function bodyOf(userId)
+	if not bodies[userId] then
+		local ok, model = pcall(Players.CreateHumanoidModelFromUserId, Players, userId)
+		bodies[userId] = if ok then model else nil
+	end
+	local player = Players:GetPlayerByUserId(userId)
+	local character = if bodies[userId] then nil else player and player.Character
+	if character then
+		character.Archivable = true -- characters cannot be copied otherwise
+		return character:Clone()
+	end
+	return bodies[userId]
+end
+
+-- A round picture of a player's own face, in a gold ring. A plain smiling head stands in until the character is there.
+function Theme.face(userId, pixels)
+	local function blob(color, x, y, width, height, radius)
+		return Theme.frame(color, UDim2.fromScale(x, y), UDim2.fromScale(width, height), { make("UICorner", { CornerRadius = UDim.new(radius, 0) }) })
+	end
+	local yellow = Color3.fromRGB(255, 208, 74)
+	local plain = make("Frame", { Name = "Plain", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, {
+		blob(yellow, 0.36, 0.13, 0.28, 0.14, 0.25), blob(yellow, 0.22, 0.22, 0.56, 0.6, 0.28), blob(Theme.Night, 0.35, 0.42, 0.08, 0.12, 0.5),
+		blob(Theme.Night, 0.57, 0.42, 0.08, 0.12, 0.5), blob(Theme.Night, 0.38, 0.65, 0.24, 0.06, 0.5),
+	})
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 30
+	local world = Instance.new("WorldModel")
+	local view = make("ViewportFrame", {
+		Name = "Face", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Ambient = Color3.fromRGB(190, 185, 200),
+		LightColor = Color3.fromRGB(255, 246, 230), LightDirection = Vector3.new(-0.6, -1, 1), CurrentCamera = camera,
+	}, { camera, world, Theme.round() })
+	task.spawn(function()
+		local body = bodyOf(userId)
+		if not body then
+			return
+		end
+		local model = body:Clone()
+		model.Parent = world
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if root then
+			local head = model:FindFirstChild("Head")
+			local middle = if head then head.Position else root.Position + Vector3.new(0, 1.5, 0)
+			local size = if head then math.max(head.Size.Y, 0.8) else 1.2
+			camera.CFrame = CFrame.lookAt(middle + root.CFrame:VectorToWorldSpace(Vector3.new(0.26, 0.06, -0.96)) * size * 3.7, middle + Vector3.new(0, size * 0.08, 0))
+			-- Only the head and what it wears.
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") and (part.Position - middle).Magnitude > size then
+					part.Transparency = 1
+				end
+			end
+			plain.Visible = false
+		end
+	end)
+	return Theme.frame(Color3.new(1, 1, 1), UDim2.new(), UDim2.fromOffset(pixels, pixels), {
+		Theme.round(),
+		Theme.stroke(Theme.Gold, 2.5),
+		make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(96, 170, 255), Color3.fromRGB(34, 62, 150)) }),
+		plain,
+		view,
+	}, { Name = "FaceIcon" })
+end
+
+-- Moves a camera around a character. It rests at the front, as that is where most of what they wear is.
+local turning = {} -- { viewport, camera, root, added }
+local function lookAround(entry, now)
+	local part = now % 14 / 14
+	local angle = 0.25 + (part - 0.6 * math.sin(2 * math.pi * part) / (2 * math.pi)) * 2 * math.pi
+	entry.camera.CFrame = entry.root * CFrame.lookAt(Vector3.new(math.sin(angle) * 13.4, 1.4, -math.cos(angle) * 13.4), Vector3.new(0, 0.25, 0))
+end
+
+-- A player's own character with these artifacts and accessories on, turning around slowly. The frame starts empty.
 function Theme.character(userId, looks, position, size)
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
@@ -352,27 +557,49 @@ function Theme.character(userId, looks, position, size)
 		CurrentCamera = camera,
 	}, { camera, world })
 	task.spawn(function()
-		if not bodies[userId] then
-			local ok, model = pcall(Players.CreateHumanoidModelFromUserId, Players, userId)
-			if not ok then
-				Theme.text("Character not available", 12, Theme.Muted, UDim2.new(), UDim2.fromScale(1, 1), { TextXAlignment = Enum.TextXAlignment.Center, Parent = viewport })
-				return
-			end
-			bodies[userId] = model
+		local body = bodyOf(userId)
+		if not body then
+			Theme.text("Character not available", 12, Theme.Muted, UDim2.new(), UDim2.fromScale(1, 1), { TextXAlignment = Enum.TextXAlignment.Center, Parent = viewport })
+			return
 		end
-		if not viewport.Parent then
-			return -- the menu was drawn again meanwhile
-		end
-		local model = bodies[userId]:Clone()
+		local model = body:Clone()
 		model.Parent = world
 		ArtifactModels.dress(model, looks)
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root then
-			local middle = root.Position + Vector3.new(0, 0.25, 0)
-			camera.CFrame = CFrame.lookAt(root.CFrame:PointToWorldSpace(Vector3.new(3.4, 1.2, -13)), middle)
+			table.insert(turning, { viewport = viewport, camera = camera, root = root.CFrame, added = os.clock() })
+			lookAround(turning[#turning], os.clock())
 		end
 	end)
 	return viewport
+end
+
+-- The badge a level is shown on. It grows from a plain diamond to a star, and takes the colours of its rarity.
+function Theme.levelBadge(level, position, pixels)
+	local rarity, rank = Formulas.levelBadge(level)
+	local color = Theme.rarityColor(rarity)
+	local function plate(turn, share, shade, thickness)
+		local side = pixels * share
+		local plain = Theme.frame(color:Lerp(Theme.Night, shade), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(side, side), { Theme.corner(math.floor(side * 0.16)), Theme.shade(0.35), Theme.rarityStroke(rarity, thickness) }, { Name = "Plate", AnchorPoint = Vector2.new(0.5, 0.5), Rotation = turn })
+		return plain
+	end
+	local badge = make("Frame", { Name = "LevelBadge", BackgroundTransparency = 1, Position = position, Size = UDim2.fromOffset(pixels, pixels) })
+	if rank >= 5 then
+		plate(22.5, 0.74, 0.6, 1).Parent = badge
+		plate(67.5, 0.74, 0.6, 1).Parent = badge
+	end
+	if rank >= 3 then
+		plate(0, 0.74, 0.45, 1).Parent = badge
+	end
+	plate(45, 0.74, 0.25, if rank >= 2 then 2 else 1.5).Parent = badge
+	if rank >= 4 then
+		-- Light across the front plate, and a gem at the top.
+		local gem = pixels * 0.2
+		Theme.frame(color:Lerp(Color3.new(1, 1, 1), 0.6), UDim2.new(0.5, 0, 0, -pixels * 0.03), UDim2.fromOffset(gem, gem), { Theme.corner(2), Theme.stroke(Theme.Night, 1) }, { Name = "Gem", AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 45, Parent = badge })
+	end
+	local digits = #tostring(level)
+	Theme.text(tostring(level), pixels * (if digits <= 2 then 0.42 elseif digits == 3 then 0.33 else 0.27), Theme.Text, UDim2.new(), UDim2.fromScale(1, 1), { Name = "Level", Font = Theme.Black, TextXAlignment = Enum.TextXAlignment.Center, TextStrokeTransparency = 0.2, Parent = badge })
+	return badge
 end
 
 -- A sunburst centred on a point. Turn the returned frame's Rotation to spin it.
@@ -404,6 +631,28 @@ function Theme.odds(value)
 	return digits .. "%"
 end
 
+-- One button for each place on the body an accessory can go, with how many of those the player has.
+function Theme.accessoryTabs(chosen, state, position, width, onPick)
+	local row = make("Frame", { Name = "AccessoryTabs", BackgroundTransparency = 1, Position = position, Size = UDim2.fromOffset(width, 30) })
+	local each = width / #GameConfig.AccessorySlots
+	for index, slot in GameConfig.AccessorySlots do
+		local all, found = 0, 0
+		for _, accessory in GameConfig.Accessories do
+			if accessory.Slot == slot.Name then
+				all += 1
+				found += if state.accessories.owned[accessory.Id] then 1 else 0
+			end
+		end
+		local button = Theme.button(string.format("%s  %d/%d", slot.Name, found, all), if slot.Name == chosen then Theme.Accent else Theme.Row, UDim2.fromOffset((index - 1) * each, 0), UDim2.fromOffset(each - 4, 30), function()
+			onPick(slot.Name)
+		end)
+		button.Name = "Accessories" .. slot.Name
+		button.Label.TextSize = 12
+		button.Parent = row
+	end
+	return row
+end
+
 -- A scrolling column. Rows are placed by LayoutOrder.
 function Theme.list(parent, position, size)
 	return make("ScrollingFrame", {
@@ -424,7 +673,7 @@ end
 -- white.
 local sheens = {}
 function Theme.rarityBackdrop(parent, rarity, radius)
-	local rank = table.find(GameConfig.RarityOrder, rarity)
+	local rank = Formulas.rank(rarity)
 	local color = Theme.rarityColor(rarity)
 	local deep = color:Lerp(Theme.Night, 0.82)
 	local bright = color:Lerp(Theme.Night, 0.62 - rank * 0.05)
@@ -434,9 +683,9 @@ function Theme.rarityBackdrop(parent, rarity, radius)
 		Color = ColorSequence.new(bright, deep),
 	})
 	gradient.Parent = parent
-	if rarity == "Ultimate" then
-		gradient.Color = ColorSequence.new(Color3.fromRGB(70, 44, 110), Color3.fromRGB(16, 14, 40))
-		Theme.frame(Color3.new(1, 1, 1), UDim2.new(), UDim2.fromScale(1, 1), { Theme.corner(radius), Theme.rainbow("slide", 0.5) }, { Name = "Chrome", Parent = parent })
+	if Theme.isTop(rarity) then
+		gradient.Color = if rarity == "Mythic" then ColorSequence.new(Color3.fromRGB(120, 18, 32), Color3.fromRGB(30, 8, 20)) else ColorSequence.new(Color3.fromRGB(70, 44, 110), Color3.fromRGB(16, 14, 40))
+		Theme.frame(Color3.new(1, 1, 1), UDim2.new(), UDim2.fromScale(1, 1), { Theme.corner(radius), Theme.rainbow("slide", 0.5, rarity) }, { Name = "Chrome", Parent = parent })
 	end
 	local spots = { { 0.44, 0.1, 9 }, { 0.93, 0.5, 13 }, { 0.62, 0.62, 8 }, { 0.75, 0.04, 11 }, { 0.3, 0.7, 10 }, { 0.86, 0.78, 9 } }
 	for index = 1, math.min(#spots, math.max(0, rank - 2) * 2) do
@@ -467,6 +716,14 @@ function Theme.animate(now)
 			band.Offset = Vector2.new(-1 + 2 * math.min(1, (now % 4) / 1.2), 0)
 		else
 			table.remove(sheens, index)
+		end
+	end
+	for index = #turning, 1, -1 do
+		local entry = turning[index]
+		if entry.viewport.Parent then
+			lookAround(entry, now)
+		elseif now - entry.added > 5 then
+			table.remove(turning, index)
 		end
 	end
 	for index = #rainbows, 1, -1 do

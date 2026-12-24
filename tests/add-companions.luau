@@ -5,7 +5,7 @@ local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
 
 local creatures = roblox.deserializeModel(fs.readFile("assets/Creatures.rbxm"))[1]
-for _, file in { "Pirate", "Fighters", "Mages", "Outriders", "Luminaries", "Ascended" } do
+for _, file in { "Pirate", "Fighters", "Mages", "Outriders", "Luminaries", "Ascended", "Nightfall", "Timekeeper", "Lancer", "Dragon", "Wyrm" } do
 	for _, companion in roblox.deserializeModel(fs.readFile("assets/" .. file .. ".rbxm")) do
 		local old = creatures:FindFirstChild(companion.Name)
 		if old then

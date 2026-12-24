@@ -13,25 +13,11 @@ local hex = Character.hex
 local sin, cos, pi = math.sin, math.cos, math.pi
 local INK, WHITE = hex("1d1820"), hex("ffffff")
 local figure, face, calm, with = Figure.new, Figure.face, Figure.calm, Figure.with
+local curve = Figure.curve
 local models = {}
 
 -- Swords hang point down from the hand with the edge at the back (+Z), so that it leads when the arm comes up and swings.
 -- They curve away from it, so bend is below zero for a sword.
--- A curved blade in straight pieces that meet end to end. draw(step, y, z, tilt, offset) places each one; offset(d) gives
--- the y and z of a point d in front of the middle of that piece.
-local function curve(count, long, y, z, bend, draw)
-	for step = 0, count - 1 do
-		local angle = math.rad(-bend * step)
-		local down, back = -cos(angle) * long, -sin(angle) * long
-		local middleY, middleZ = y + down / 2, z + back / 2
-		draw(step, middleY, middleZ, -bend * step, function(ahead)
-			return middleY + sin(angle) * ahead, middleZ - cos(angle) * ahead
-		end)
-		y, z = y + down, z + back
-	end
-	return y, z
-end
-
 -- Pieces that float around someone. One loop turns them by a single step, so it never jumps.
 local function orbit(count)
 	return function(t)
@@ -145,7 +131,7 @@ do
 		local between = angle + pi / 4
 		f:add("Orbit", "Spark", 0.14, 0.5, 0.14, cos(between) * 1.9, 2.5 + (index % 2) * 1.9, sin(between) * 1.9, BOLT, { 0, 0, 30 }, "neon")
 	end
-	calm(f, { ArmR = { 12, 0, 26 }, ForeR = { 14, 0, 0 }, Weapon = { -18, 0, 14 }, ArmL = { 26, 0, -40 }, ForeL = { 56, 0, 10 } }, 12, orbit(4))
+	calm(f, { ArmR = { 8, 0, 24 }, ForeR = { 40, 0, 6 }, Weapon = { -9, 0, 0 }, ArmL = { 26, 0, -40 }, ForeL = { 56, 0, 10 } }, 12, orbit(4))
 	Moves.cross(f, nil, orbit(4))
 	table.insert(models, f:finish(7.4))
 end
@@ -715,7 +701,7 @@ do
 		end
 	end
 	local circling = orbit(3)
-	calm(f, { ArmR = { 16, 0, 26 }, ForeR = { 18, 0, 0 }, Weapon = { -20, 0, 14 }, ArmL = { 20, 0, -30 }, ForeL = { 48, 0, 12 } }, 10, circling)
+	calm(f, { ArmR = { 10, 0, 24 }, ForeR = { 42, 0, 6 }, Weapon = { -7, 0, 0 }, ArmL = { 20, 0, -30 }, ForeL = { 48, 0, 12 } }, 10, circling)
 	Moves.cross(f, nil, circling)
 	table.insert(models, f:finish(7.6))
 end

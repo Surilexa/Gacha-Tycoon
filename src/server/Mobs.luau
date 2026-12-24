@@ -5,6 +5,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 
 local Mobs = {}
+local WALK_SPEED, PULL_SPEED = 5, 32 -- studs a second
 local RADIUS = 65 -- of an arena, the same as in the client's Arena
 local arenas = {} -- every arena that has monsters
 local bossBack = {} -- [user id .. ":" .. zone] = when that player may meet the boss again
@@ -15,14 +16,18 @@ local nextId = 0
 Mobs.onClicked = nil -- set by Main: function(player, mob)
 Mobs.onKilled = nil -- set by Main: function(mob)
 Mobs.onBoss = nil -- set by Main: function(mob), when a boss comes back
+Mobs.bossTime = nil -- set by Main: function(player), the seconds a boss fight may last for them
+Mobs.onReset = nil -- set by Main: function(mob, damage), when a fight ran out of time. damage is who had hurt it.
 
 local function healthBar(body, title, health, boss, height)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Health"
 	gui.Size = UDim2.fromOffset(if boss then 220 else 120, 36)
+	gui.ClipsDescendants = false
 	gui.StudsOffset = Vector3.new(0, height, 0)
 	gui.MaxDistance = 90
 	local label = Instance.new("TextLabel")
+	label.Name = "Title"
 	label.Size = UDim2.new(1, 0, 0, 18)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBold
@@ -43,6 +48,7 @@ local function healthBar(body, title, health, boss, height)
 	fill.BorderSizePixel = 0
 	fill.Parent = back
 	local amount = label:Clone()
+	amount.Name = "Amount"
 	amount.Size = UDim2.fromScale(1, 1)
 	amount.TextSize = 11
 	amount.Text = Formulas.short(health) .. " / " .. Formulas.short(health)
@@ -122,7 +128,7 @@ local function spawnMob(arena, slot)
 	mover.Attachment0 = attachment
 	mover.Position = home
 	mover.MaxForce = 1e7
-	mover.MaxVelocity = 5
+	mover.MaxVelocity = WALK_SPEED
 	mover.Parent = body
 	local upright = Instance.new("AlignOrientation")
 	upright.Mode = Enum.OrientationAlignmentMode.OneAttachment
@@ -134,7 +140,7 @@ local function spawnMob(arena, slot)
 	click.MaxActivationDistance = GameConfig.Combat.TargetRange
 	click.Parent = body
 
-	local health = Formulas.mobHealth(level) * (if boss then boss.Health else 1)
+	local health = if boss then Formulas.boss(zone).health else Formulas.mobHealth(level)
 	body:SetAttribute("MaxHealth", health)
 	local name = if kind then kind .. "  " else ""
 	local title = if boss then "👑 " .. (kind or "BOSS") .. "  Lv. " .. level .. "  (click to fight)" else name .. "Lv. " .. level
@@ -220,6 +226,23 @@ function Mobs.isAlive(mob)
 	return mob.health > 0 and mob.arena.open
 end
 
+-- Keeps a monster on its spot for this many seconds.
+function Mobs.hold(mob, seconds)
+	mob.heldUntil = os.clock() + seconds
+	mob.mover.Position = Vector3.new(mob.body.Position.X, mob.home.Y, mob.body.Position.Z)
+end
+
+-- Drags a monster quickly to within this many studs of a place and keeps it there. Bosses are too heavy.
+function Mobs.pull(mob, place, near, seconds)
+	Mobs.hold(mob, seconds)
+	local away = (mob.body.Position - place) * Vector3.new(1, 0, 1)
+	if not mob.boss and away.Magnitude > near then
+		local spot = place + away.Unit * near
+		mob.mover.MaxVelocity = PULL_SPEED
+		mob.mover.Position = Vector3.new(spot.X, mob.home.Y, spot.Z)
+	end
+end
+
 -- Every enemy that an ability aimed at this one may also hit, as { mob, at = position }. Skips bosses, so nobody
 -- starts a long fight by accident.
 function Mobs.around(target, range)
@@ -235,19 +258,62 @@ function Mobs.around(target, range)
 	return found
 end
 
+local function showHealth(mob)
+	mob.fill.Size = UDim2.fromScale(mob.health / mob.maxHealth, 1)
+	mob.amount.Text = Formulas.short(math.ceil(mob.health)) .. " / " .. Formulas.short(mob.maxHealth)
+	if mob.boss then
+		mob.body:SetAttribute("Health", mob.health / mob.maxHealth)
+	end
+end
+
+-- Lists what is wrong with a monster for the clients, which draw a sign for each (see the client's Debuffs).
+function Mobs.mark(mob, marks)
+	if (mob.body:GetAttribute("Marks") or "") ~= marks then
+		mob.body:SetAttribute("Marks", marks)
+	end
+end
+
+-- Runs a boss fight's clock. Out of time, the boss is as good as new and shrugs off what is still in the air.
+local function checkTime(mob, now)
+	if not mob.finish then
+		return
+	end
+	if now < mob.finish then
+		mob.body:SetAttribute("TimeLeft", math.ceil(mob.finish - now))
+		return
+	end
+	local damage = mob.damage
+	mob.health, mob.damage, mob.finish = mob.maxHealth, {}, nil
+	mob.restUntil = now + mob.boss.Rest
+	mob.body:SetAttribute("TimeLeft", nil)
+	showHealth(mob)
+	Mobs.onReset(mob, damage)
+end
+
 function Mobs.hurt(mob, player, amount)
 	if not Mobs.isAlive(mob) then
 		return
+	end
+	if mob.boss then
+		local now = os.clock()
+		if now < (mob.restUntil or 0) then
+			return
+		end
+		-- The first hit starts the clock.
+		if not mob.finish then
+			local limit = 0
+			for other in mob.arena.players do
+				limit = math.max(limit, Mobs.bossTime(other))
+			end
+			mob.finish = now + limit
+			mob.body:SetAttribute("TimeLeft", limit)
+		end
 	end
 	amount = math.min(amount, mob.health)
 	mob.health -= amount
 	mob.damage[player] = (mob.damage[player] or 0) + amount
 	if mob.health > mob.maxHealth * 1e-9 then
-		mob.fill.Size = UDim2.fromScale(mob.health / mob.maxHealth, 1)
-		mob.amount.Text = Formulas.short(math.ceil(mob.health)) .. " / " .. Formulas.short(mob.maxHealth)
-		if mob.boss then
-			mob.body:SetAttribute("Health", mob.health / mob.maxHealth)
-		end
+		showHealth(mob)
 		return
 	end
 	local arena = mob.arena
@@ -312,9 +378,12 @@ function Mobs.start()
 				local left = math.max(0, math.ceil(timer.ends - os.clock()))
 				timer.label.Text = string.format("👑 Boss returns in %d:%02d", left // 60, left % 60)
 			end
+			local now = os.clock()
 			for arena in arenas do
 				for _, mob in arena.mobs do
-					if math.random() < 0.25 then
+					checkTime(mob, now)
+					if now >= (mob.heldUntil or 0) and math.random() < 0.25 then
+						mob.mover.MaxVelocity = WALK_SPEED
 						mob.mover.Position = mob.home + Vector3.new(math.random(-6, 6), 0, math.random(-6, 6))
 					end
 				end

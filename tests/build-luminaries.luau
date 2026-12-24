@@ -245,22 +245,24 @@ do
 	f:both("ShinR", "ShinL", "Wrap", 0.62, 0.08, 0.66, f.leg, 1.0, 0, GOLD, { 0, 0, 20 })
 	f:both("ShinR", "ShinL", "Wrap", 0.62, 0.08, 0.66, f.leg, 1.0, 0, GOLD, { 0, 0, -20 })
 	-- The ring blade: a hoop as wide as a shield with four hooked points. The hand holds its near side.
+	-- What is held by the joint "Thrown" leaves the hand while it flies.
 	local x = f.arm
+	f:joint("Thrown", "Weapon", x, 2.72, 0)
 	local cy, radius = 1.5, 1.22
-	f:add("Weapon", "Grip", 0.2, 0.26, 0.84, x, 2.72, 0, BLUE)
+	f:add("Thrown", "Grip", 0.2, 0.26, 0.84, x, 2.72, 0, BLUE)
 	for step = 0, 11 do
 		local angle = step / 12 * 2 * pi
-		f:add("Weapon", "Hoop", 0.15, 0.3, 0.68, x, cy + cos(angle) * radius, sin(angle) * radius, if step % 3 == 0 then GOLD_DARK else GOLD, { math.deg(angle), 0, 0 })
+		f:add("Thrown", "Hoop", 0.15, 0.3, 0.68, x, cy + cos(angle) * radius, sin(angle) * radius, if step % 3 == 0 then GOLD_DARK else GOLD, { math.deg(angle), 0, 0 })
 		if step ~= 0 then
-			f:add("Weapon", if step == 6 then "Edge" else "HoopEdge", 0.08, 0.1, 0.74, x, cy + cos(angle) * (radius + 0.18), sin(angle) * (radius + 0.18), GLOW, { math.deg(angle), 0, 0 }, "neon")
+			f:add("Thrown", if step == 6 then "Muzzle" else "HoopEdge", 0.08, 0.1, 0.74, x, cy + cos(angle) * (radius + 0.18), sin(angle) * (radius + 0.18), GLOW, { math.deg(angle), 0, 0 }, "neon")
 		end
 	end
 	for step = 1, 4 do
 		local angle = math.rad(step * 72)
-		f:add("Weapon", "Hook", 0.1, 0.56, 0.2, x, cy + cos(angle) * (radius + 0.42), sin(angle) * (radius + 0.42), GOLD, { math.deg(angle) + 28, 0, 0 })
+		f:add("Thrown", "Hook", 0.1, 0.56, 0.2, x, cy + cos(angle) * (radius + 0.42), sin(angle) * (radius + 0.42), GOLD, { math.deg(angle) + 28, 0, 0 })
 	end
 	calm(f, { ArmR = { 10, 0, 24 }, ForeR = { 16, 0, 0 }, Weapon = { -12, 0, 8 }, ArmL = { 20, 0, -30 }, ForeL = { 50, 0, 20 } }, 10)
-	Moves.sweep(f)
+	Moves.hurl(f)
 	table.insert(luminaries, f:finish(7.1))
 end
 
@@ -403,8 +405,9 @@ do
 		f:add("Weapon", if step == 3 then "Edge" else "BladeEdge", 0.08, 0.12, 0.76, x, -1.3 + up * 0.9 + thick / 2, -out, if step < 5 then ROSE else ROSE_LIGHT, { step * 15, 0, 0 }, "neon")
 	end
 	f:add("Weapon", "Vine", 0.24, 0.1, 0.24, x, -0.4, 0, GOLD, { 20, 0, 0 })
+	Figure.turnWeapon(f)
 	calm(f, Figure.UPRIGHT, 10, flap(1, 7))
-	Moves.sweep(f)
+	Moves.cleave(f)
 	table.insert(luminaries, f:finish(7.3))
 end
 
@@ -477,16 +480,25 @@ do
 	f:add("Weapon", "PommelCord", 0.1, 0.6, 0.1, x, 4.1, 0.24, RED, { -30, 0, 0 })
 	f:add("Weapon", "Guard", 0.5, 0.1, 0.62, x, 2.3, 0, GOLD_DARK)
 	f:add("Weapon", "Guard", 0.42, 0.14, 0.42, x, 2.3, 0, GOLD, { 0, 45, 0 })
-	for step = 0, 6 do
-		local down, back = 1.9 - step * 0.72, 0.035 * step * step
-		f:add("Weapon", "Blade", 0.1, 0.82, 0.32 - step * 0.02, x, down, back, hex("f3e2b8"), { -step * 5.4, 0, 0 })
-		f:add("Weapon", if step == 3 then "Edge" else "BladeEdge", 0.06, 0.82, 0.08, x, down, back - 0.18 + step * 0.01, SUN, { -step * 5.4, 0, 0 }, "neon")
-	end
+	-- The edge is at the back while the blade hangs, so on her shoulder it faces up and forward and the curve falls behind her.
+	Figure.curve(7, 0.74, 2.24, 0, -5, function(step, y, z, tilt, offset)
+		f:add("Weapon", "Blade", 0.1, 0.8, 0.32 - step * 0.02, x, y, z, hex("f3e2b8"), { tilt, 0, 0 })
+		local edgeY, edgeZ = offset(-0.18 + step * 0.01)
+		f:add("Weapon", if step == 3 then "Edge" else "BladeEdge", 0.06, 0.8, 0.08, x, edgeY, edgeZ, SUN, { tilt, 0, 0 }, "neon")
+	end)
 	local function dawn(t)
 		return { Sun = { 0, 0, 30 * t } }
 	end
 	calm(f, with(Figure.SHOULDER, { Weapon = { 112, 0, 18 } }), -8, dawn)
 	Moves.chop(f)
+	-- While she calls the suns: the sword level in front of her, one hand on the handle and the other flat on the blade.
+	local pray = {
+		ArmR = { 62, 0, 4 }, ForeR = { 34, 0, 0 }, Weapon = { 0, 0, -90 }, ArmL = { 62, 0, -4 }, ForeL = { 34, 0, 0 },
+		Body = { 4, 0, 0, 0, 0, 0 }, Chest = { 4, 0, 0 }, Head = { -4, 0, 0 },
+		LegR = { 6, 0, 3 }, ShinR = { -14, 0, 0 }, LegL = { 26, 0, -3 }, ShinL = { -50, 0, 0 },
+		Cape1 = { -24, 0, 0 }, Cape2 = { -14, 0, 0 }, Hair1 = { -20, 0, 0 }, Hair2 = { -12, 0, 0 },
+	}
+	f:keys("Ultimate", 2, 12, pray, { { 0, {} }, { 0.5, { ArmR = { 65, 0, 4 }, ArmL = { 65, 0, -4 }, Cape1 = { -30, 0, 3 }, Cape2 = { -20, 0, 4 }, Hair1 = { -25, 0, 3 }, Hair2 = { -18, 0, 4 } } } }, dawn)
 	table.insert(luminaries, f:finish(7.8))
 end
 

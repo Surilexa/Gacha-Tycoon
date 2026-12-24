@@ -66,6 +66,32 @@ function Moves.cross(f, base, extra)
 	f:keys("Attack", 1, 24, base or PLANTED, { { 0, FROM_RIGHT }, { 0.14, TO_LEFT }, { 0.24, TO_LEFT }, { 0.38, FROM_LEFT }, { 0.42, FROM_LEFT }, { 0.56, TO_RIGHT }, { 0.68, TO_RIGHT }, { 0.88, FROM_RIGHT } }, extra)
 end
 
+-- Two steep cuts that draw an X: from over the right shoulder down to the left, then from over the left shoulder down to the
+-- right. For a weapon that went through Figure.turnWeapon. It leans over in each cut, so its edge leads.
+function Moves.cleave(f, extra)
+	local highRight = { ArmR = { 148, 0, 30 }, ForeR = { 26, 0, 0 }, Weapon = { 14, -34, 0 }, ArmL = { 122, 0, 30 }, ForeL = { 40, 0, 30 }, Body = { 6, -14, 0, 0, 0.02, 0.1 }, Chest = { 10, -22, 0 }, Head = { -8, 30, 0 } }
+	local lowLeft = { ArmR = { 32, 0, -44 }, ForeR = { 12, 0, -8 }, Weapon = { 4, -40, 0 }, ArmL = { 30, 0, -26 }, ForeL = { 40, 0, 0 }, Body = { -14, 16, 0, 0, -0.28, -0.35 }, Chest = { -16, 24, 0 }, Head = { 20, -36, 0 }, Cape1 = { -40, 0, 14 }, Cape2 = { -24, 0, 12 }, Hair1 = { -30, 0, 14 }, Hair2 = { -16, 0, 12 } }
+	local highLeft = { ArmR = { 138, 0, -52 }, ForeR = { 20, 0, -26 }, Weapon = { 0, 34, 0 }, ArmL = { 116, 0, -14 }, ForeL = { 44, 0, 20 }, Body = { 6, 14, 0, 0, 0.02, 0.05 }, Chest = { 10, 24, 0 }, Head = { -8, -34, 0 } }
+	local lowRight = { ArmR = { 36, 0, 32 }, ForeR = { 8, 0, 4 }, Weapon = { 4, 40, 0 }, ArmL = { 50, 0, -20 }, ForeL = { 56, 0, 14 }, Body = { -14, -14, 0, 0, -0.28, -0.35 }, Chest = { -16, -22, 0 }, Head = { 20, 32, 0 }, Cape1 = { -40, 0, -14 }, Cape2 = { -24, 0, -12 }, Hair1 = { -30, 0, -14 }, Hair2 = { -16, 0, -12 } }
+	leap(f, highRight)
+	f:keys("Attack", 1, 24, PLANTED, { { 0, highRight }, { 0.13, lowLeft }, { 0.22, lowLeft }, { 0.38, highLeft }, { 0.42, highLeft }, { 0.55, lowRight }, { 0.68, lowRight }, { 0.9, highRight } }, extra)
+end
+
+-- A spear in both hands: two pokes, then two short cuts with the head of the spear.
+function Moves.spear(f)
+	local back = { ArmR = { -30, 0, 12 }, ForeR = { 112, 0, 0 }, Weapon = { 6, 0, 0 }, ArmL = { 58, 0, 22 }, ForeL = { 24, 0, 34 }, Body = { -4, -10, 0, 0, -0.14, 0.12 }, Chest = { 0, -26, 0 }, Head = { 4, 34, 0 } }
+	local out = { ArmR = { 74, 0, -16 }, ForeR = { 14, 0, -4 }, Weapon = { 2, 0, 0 }, ArmL = { 66, 0, 6 }, ForeL = { 20, 0, 20 }, Body = { -12, 14, 0, 0, -0.26, -0.45 }, Chest = { -6, 16, 0 }, Head = { 14, -28, 0 }, Hair1 = { -18, 0, 6 }, Hair2 = { -12, 0, 8 }, Cape1 = { -28, 0, 0 }, Cape2 = { -14, 0, 0 } }
+	local cutFrom = with(out, { ArmR = { 100, 0, 8 }, ForeR = { 24, 0, 0 }, Weapon = { 10, -40, 0 }, Chest = { 2, -10, 0 }, Head = { 6, 0, 0 } })
+	local cutTo = with(out, { ArmR = { 62, 0, -30 }, ForeR = { 14, 0, -6 }, Weapon = { -4, -40, 0 }, Chest = { -8, 22, 0 } })
+	local otherFrom = with(cutFrom, { ArmR = { 98, 0, -34 }, Weapon = { 10, 40, 0 }, Chest = { 2, 18, 0 }, Head = { 6, -28, 0 } })
+	local otherTo = with(cutTo, { ArmR = { 62, 0, 10 }, Weapon = { -4, 40, 0 }, Chest = { -8, -10, 0 }, Head = { 14, 0, 0 } })
+	leap(f, with(back, { ArmR = { 10, 0, 10 }, ForeR = { 80, 0, 0 } }))
+	f:keys("Attack", 1, 30, PLANTED, {
+		{ 0, back }, { 0.09, out }, { 0.18, back }, { 0.27, with(out, { ArmR = { 86, 0, -12 } }) }, { 0.36, cutFrom },
+		{ 0.46, cutTo }, { 0.54, otherFrom }, { 0.64, otherTo }, { 0.76, otherTo }, { 0.92, back },
+	})
+end
+
 -- Three quick thrusts at arm's length.
 function Moves.thrust(f)
 	local back = { ArmR = { -28, 0, 10 }, ForeR = { 112, 0, 0 }, Weapon = { 4, 0, 0 }, ArmL = { 60, 0, -30 }, ForeL = { 60, 0, 0 }, Body = { -4, 8, 0, 0, -0.12, 0.1 }, Chest = { 0, -12, 0 }, Head = { 4, 6, 0 } }
@@ -107,6 +133,15 @@ function Moves.throw(f, extra)
 	local out = { ArmR = { 92, 0, -18 }, ForeR = { 4, 0, 0 }, Weapon = {}, ArmL = { -30, 0, -30 }, ForeL = { 34, 0, 0 }, Body = { -12, 24, 0, 0, -0.18, -0.25 }, Chest = { -6, 26, 0 }, Head = { 14, -48, 0 }, Hair1 = { -18, 0, 10 }, Hair2 = { -12, 0, 10 }, Cape1 = { -24, 0, 8 } }
 	local back = { ArmR = { 128, 0, 34 }, ForeR = { 74, 0, 0 }, Weapon = {}, ArmL = { 74, 0, 12 }, ForeL = { 16, 0, 0 }, Body = { 6, -20, 0, 0, -0.08, 0.15 }, Chest = { 6, -24, 0 }, Head = { -6, 42, 0 } }
 	f:keys("Attack", 1, 20, PLANTED, { { 0, out }, { 0.14, with(out, { ArmR = { 66, 0, -26 } }) }, { 0.36, with(out, { ArmR = { 60, 0, -24 } }) }, { 0.74, back }, { 0.9, back } }, extra)
+end
+
+-- A ring blade thrown from the hip with a turn of the whole body, and caught again when it comes back.
+function Moves.hurl(f, extra)
+	local out = { ArmR = { 88, 0, 26 }, ForeR = { 4, 0, 0 }, Weapon = { 0, 0, 0 }, ArmL = { -26, 0, -44 }, ForeL = { 40, 0, 0 }, Body = { -10, 18, 0, 0, -0.2, -0.25 }, Chest = { -6, 24, 0 }, Head = { 12, -40, 0 }, Hair1 = { -20, 0, 14 }, Hair2 = { -14, 0, 14 }, Cape1 = { -26, 0, 12 }, Cape2 = { -14, 0, 12 } }
+	local open = with(out, { ArmR = { 96, 0, 40 }, ForeR = { 20, 0, 0 }, Body = { -4, 0, 0, 0, -0.12, 0 }, Chest = { 0, -4, 0 }, Head = { 4, 2, 0 } })
+	local caught = { ArmR = { 70, 0, 50 }, ForeR = { 40, 0, 0 }, Weapon = { 0, 0, 0 }, ArmL = { 40, 0, -30 }, ForeL = { 40, 0, 10 }, Body = { 4, -20, 0, 0, -0.1, 0.12 }, Chest = { 4, -26, 0 }, Head = { -4, 42, 0 } }
+	local back = { ArmR = { 64, 0, -56 }, ForeR = { 60, 0, -30 }, Weapon = { 0, 0, 0 }, ArmL = { 60, 0, -10 }, ForeL = { 30, 0, 0 }, Body = { -4, 26, 0, 0, -0.2, 0.05 }, Chest = { -2, 34, 0 }, Head = { 6, -54, 0 } }
+	f:keys("Attack", 1, 24, PLANTED, { { 0, out }, { 0.12, with(out, { ArmR = { 90, 0, 44 } }) }, { 0.34, open }, { 0.62, open }, { 0.72, caught }, { 0.88, back }, { 0.94, back } }, extra)
 end
 
 -- A gun held level in both hands. It kicks once a second.

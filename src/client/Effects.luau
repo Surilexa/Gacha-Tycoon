@@ -124,22 +124,26 @@ function Effects.aura(name, body, color)
 	end
 end
 
--- skill is the companion whose ability did this, or false. splash marks damage that spread to another enemy.
-local function damageNumber(position, amount, crit, skill, splash)
+-- skill is the companion whose ability did this, or false. splash marks damage that spread to another enemy, and wound is the
+-- kind of wound that did it.
+local function damageNumber(position, amount, crit, skill, splash, wound)
 	if numbers >= GameConfig.Combat.MaxDamageNumbers then
 		return
 	end
 	numbers += 1
 	local part = anchor(position)
 	local size, color = 26, Theme.Text
-	if skill and not splash then
+	local kind = GameConfig.Wounds.Kinds[wound]
+	if kind then
+		size, color = 20, kind.Color
+	elseif skill and not splash then
 		size, color = 34, (Formulas.getCompanion(skill).Glow or GOLD):Lerp(Theme.Text, 0.35)
 	elseif crit then
 		size, color = 38, GOLD
 	elseif splash then
 		size, color = 23, (Formulas.getCompanion(skill).Glow or GOLD):Lerp(Theme.Text, 0.45)
 	end
-	local label = Theme.text(Formulas.short(amount) .. (if crit then "!" else ""), size, color, UDim2.new(), UDim2.fromScale(1, 1), {
+	local label = Theme.text((if kind then kind.Icon else "") .. Formulas.short(amount) .. (if crit then "!" else ""), size, color, UDim2.new(), UDim2.fromScale(1, 1), {
 		Font = Theme.Black,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextStrokeTransparency = 0.2,
@@ -177,7 +181,7 @@ local function showHits(position, width, hits, killed)
 	for index, hit in hits do
 		-- Fan the numbers out so four companions never print on top of each other.
 		local side = (index - (#hits + 1) / 2) * 2.8 + math.random() - 0.5
-		damageNumber(position + Vector3.new(side, width / 2 + 0.5, math.random() * 2 - 1), table.unpack(hit, 1, 4))
+		damageNumber(position + Vector3.new(side, width / 2 + 0.5, math.random() * 2 - 1), table.unpack(hit, 1, 5))
 	end
 	if killed then
 		Effects.burst("Kill", position)

@@ -186,11 +186,10 @@ do
 	table.insert(mages, f:finish(6.9))
 end
 
--- Vesna: a dragon tamer. Black and ember coat, pale strawberry hair, a horned circlet and a young dragon. ----------
+-- Vesna: a dragon tamer. Black and ember coat, pale strawberry hair, a horned circlet. Her dragon is in tests/build-dragon.luau. ----------
 do
 	local COAT, COAT_LIGHT, EMBER, EMBER_LIGHT = hex("2a2028"), hex("43323c"), hex("ff7a2a"), hex("ffd07a")
 	local RUST, GOLD, GOLD_DARK, HAIR, HAIR_LIGHT = hex("b8401f"), hex("dcab4a"), hex("a0742c"), hex("e8b48a"), hex("f8d6b2")
-	local SCALE, SCALE_LIGHT, SCALE_DARK, MEMBRANE = hex("4b5a6e"), hex("6f8196"), hex("333f50"), hex("c8552a")
 	local f = figure("Vesna", {
 		legs = COAT, boots = hex("1f171d"), metal = GOLD, body = COAT, waist = RUST, sleeve = COAT, fore = COAT_LIGHT, hand = hex("1f171d"),
 		skin = hex("f4cdb0"), shade = hex("d8a488"),
@@ -243,52 +242,8 @@ do
 	local x = f.arm
 	f:add("Weapon", "Muzzle", 0.42, 0.42, 0.42, x, 2.22, -0.1, EMBER, { 45, 20, 45 }, "neon")
 	f:add("Weapon", "Flame", 0.3, 0.42, 0.3, x, 2.18, -0.1, EMBER_LIGHT, { 0, 45, 0 }, "neon")
-	-- The young dragon flies at the left shoulder.
-	f:joint("Pet", "Chest", -1.9, 5.3, 0.3)
-	f:joint("PetHead", "Pet", -1.9, 5.7, -0.2)
-	f:joint("PetWingR", "Pet", -1.66, 5.6, 0.4)
-	f:joint("PetWingL", "Pet", -2.14, 5.6, 0.4)
-	f:joint("PetTail", "Pet", -1.9, 5.1, 0.8)
-	f:add("Pet", "DragonBody", 0.56, 0.6, 0.9, -1.9, 5.3, 0.3, SCALE, { -16, 0, 0 })
-	f:add("Pet", "DragonBelly", 0.42, 0.44, 0.8, -1.9, 5.16, 0.18, SCALE_LIGHT, { -16, 0, 0 })
-	f:add("Pet", "DragonNeck", 0.36, 0.5, 0.36, -1.9, 5.62, -0.1, SCALE, { -24, 0, 0 })
-	for step = 0, 2 do
-		f:add("Pet", "DragonSpine", 0.1, 0.24, 0.18, -1.9, 5.8 - step * 0.1, 0.06 + step * 0.28, EMBER, { 26, 0, 0 })
-	end
-	for _, side in { 1, -1 } do
-		f:add("Pet", "DragonLeg", 0.2, 0.36, 0.26, -1.9 + side * 0.24, 4.94, 0.4, SCALE_DARK, { 20, 0, 0 })
-		f:add("Pet", "DragonArm", 0.15, 0.3, 0.18, -1.9 + side * 0.24, 5.08, -0.1, SCALE_DARK, { -20, 0, 0 })
-	end
-	f:add("PetHead", "DragonHead", 0.52, 0.42, 0.5, -1.9, 5.94, -0.32, SCALE)
-	f:add("PetHead", "DragonSnout", 0.38, 0.22, 0.42, -1.9, 5.9, -0.7, SCALE_LIGHT)
-	f:add("PetHead", "DragonJaw", 0.34, 0.1, 0.4, -1.9, 5.74, -0.66, SCALE_DARK, { 8, 0, 0 })
-	for _, side in { 1, -1 } do
-		f:add("PetHead", "DragonEye", 0.05, 0.13, 0.17, -1.9 + side * 0.26, 6.0, -0.42, EMBER_LIGHT, nil, "neon")
-		f:add("PetHead", "DragonHorn", 0.11, 0.42, 0.11, -1.9 + side * 0.18, 6.26, -0.1, SCALE_DARK, { 46, 0, side * -10 })
-	end
-	for name, side in { PetWingR = 1, PetWingL = -1 } do
-		f:add(name, "WingArm", 1.1, 0.12, 0.14, -1.9 + side * 0.78, 5.72, 0.3, SCALE_DARK, { 0, side * -14, side * 12 })
-		f:add(name, "WingSkin", 0.6, 0.06, 0.8, -1.9 + side * 0.56, 5.66, 0.72, MEMBRANE, { 0, side * -6, side * 12 })
-		f:add(name, "WingSkin", 0.5, 0.06, 0.54, -1.9 + side * 1.08, 5.78, 0.7, RUST, { 0, side * -20, side * 12 })
-	end
-	f:add("PetTail", "DragonTail", 0.26, 0.26, 0.7, -1.9, 5.04, 1.04, SCALE, { 14, 0, 0 })
-	f:add("PetTail", "DragonTail", 0.17, 0.17, 0.6, -1.9, 4.94, 1.6, SCALE_DARK, { 4, 0, 0 })
-	f:add("PetTail", "DragonTailTip", 0.32, 0.08, 0.32, -1.9, 4.94, 1.98, EMBER, { 0, 45, 0 })
-	local function dragon(beats)
-		return function(t)
-			local a = t * 2 * pi
-			local flap = sin(a * beats)
-			return {
-				Pet = { 3 * sin(a), 6 * cos(a), 0, 0, 0.16 * sin(a) - 0.05 * flap, 0 },
-				PetHead = { 4 * sin(a + 1), 8 * sin(a), 0 },
-				PetWingR = { 0, 0, 10 + 32 * flap },
-				PetWingL = { 0, 0, -10 - 32 * flap },
-				PetTail = { 6 * sin(a), 16 * sin(a + 0.6), 0 },
-			}
-		end
-	end
-	calm(f, { ArmR = { 24, 0, 18 }, ForeR = { 92, 0, -8 }, Weapon = { 60, 0, 0 }, ArmL = { -8, 0, -26 }, ForeL = { 62, 0, 46 } }, -12, dragon(2))
-	throw(f, dragon(2))
+	calm(f, { ArmR = { 24, 0, 18 }, ForeR = { 92, 0, -8 }, Weapon = { 60, 0, 0 }, ArmL = { -8, 0, -26 }, ForeL = { 62, 0, 46 } }, -12)
+	throw(f)
 	table.insert(mages, f:finish(7.1))
 end
 
