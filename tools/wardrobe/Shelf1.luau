@@ -259,17 +259,17 @@ do
 	Clothes.Head_PinkCatCap = { Head = function(b)
 		local list = b.list
 		for _, side in { -1, 1 } do
-			Tailor.ear(list, C(side * 0.42, 0.66, 0.06) * A(rad(4), rad(-side * 14), rad(-side * 14)), 0.66, 0.5, FUR, hex("f1c1b8"), hex("fff4ec"))
+			Tailor.ear(list, C(side * 0.42, 0.72, 0.06) * A(rad(4), rad(-side * 14), rad(-side * 14)), 0.66, 0.5, FUR, hex("f1c1b8"), hex("fff4ec"))
 		end
-		Tailor.cap(list, C(0, 0.12, 0.02), 1.46, 0.82, PINK, { band = 0.16, line = ROSE, power = 2.6 })
-		Tailor.disc(list, 1.485, 0.05, C(0, 0.14, 0.02), ROSE)
-		Tailor.ball(list, 0.13, C(0, 0.95, 0.02), ROSE)
+		Tailor.cap(list, C(0, 0.27, 0.02), 1.42, 0.74, PINK, { band = 0.14, line = ROSE, power = 2.6 })
+		Tailor.disc(list, 1.445, 0.05, C(0, 0.29, 0.02), ROSE)
+		Tailor.ball(list, 0.13, C(0, 1.02, 0.02), ROSE)
 		for index = 0, 5 do -- air holes
-			local at = C(0, 0.12, 0.02) * A(0, (index + 0.5) * math.pi / 3, 0)
-			Tailor.plate(list, 0.075, 0.03, at * C(0, 0.55, -0.655) * A(rad(28), 0, 0), ROSE)
+			local at = C(0, 0.27, 0.02) * A(0, (index + 0.5) * math.pi / 3, 0)
+			Tailor.plate(list, 0.075, 0.03, at * C(0, 0.5, -0.635) * A(rad(28), 0, 0), ROSE)
 		end
-		Tailor.brim(list, C(0, 0.17, 0.02), 1.36, 0.62, PINK, { edge = ROSE, line = ROSE })
-		Tailor.cat(list, C(0, 0.46, -0.735) * A(rad(10), 0, 0), 0.32, SNOW, hex("8a4c66"), hex("ff9ebc"))
+		Tailor.brim(list, C(0, 0.35, 0.02) * A(rad(5), 0, 0), 1.42, 0.86, PINK, { edge = ROSE, line = ROSE, droop = 0.1 })
+		Tailor.cat(list, C(0, 0.62, -0.7) * A(rad(12), 0, 0), 0.32, SNOW, hex("8a4c66"), hex("ff9ebc"))
 	end }
 
 	local DYE = { pattern = { "clouds", "f9bfdd", "a9e3ee", "fbe7ae", "cdbdf7", "b6f0d3" } }

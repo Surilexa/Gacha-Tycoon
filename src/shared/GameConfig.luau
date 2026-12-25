@@ -458,7 +458,7 @@ GameConfig.Accessories = {
 	{ Id = "Legs_DrakeStraps", Name = "Azure Drake Trousers", Slot = "Legs", Rarity = "Epic", Season = 1, PassId = 0 },
 	{ Id = "Feet_DrakeRunners", Name = "Azure Drake Runners", Slot = "Feet", Rarity = "Epic", Season = 1, PassId = 0 },
 	{ Id = "Back_DrakeTail", Name = "Azure Drake Tail", Slot = "Back", Rarity = "Legendary", Season = 1, PassId = 0 },
-	{ Id = "Hand_DrakeBlade", Name = "Azure Drake Blade", Slot = "Hand", Rarity = "Legendary", Season = 1, PassId = 0 },
+	{ Id = "Hand_DrakeBlade", Name = "Azure Drake Blade", Slot = "Hand", Rarity = "Rare", Season = 1, PassId = 0 },
 	{ Id = "Hair_CrystalBraids", Name = "Crystal Braids", Slot = "Hair", Rarity = "Legendary", Season = 1, PassId = 0 },
 	{ Id = "Outfit_LotusPaladin", Name = "Lotus Paladin Armor", Slot = "Outfit", Rarity = "Legendary", Season = 1, PassId = 0 },
 	{ Id = "Legs_LotusGown", Name = "Lotus Paladin Gown", Slot = "Legs", Rarity = "Legendary", Season = 1, PassId = 0 },

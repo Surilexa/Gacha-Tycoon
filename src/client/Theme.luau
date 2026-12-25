@@ -640,8 +640,33 @@ function Theme.face(userId, pixels)
 	}, { Name = "FaceIcon" })
 end
 
--- A player's own character with this outfit on, turning around slowly. With hands "small" the player can spin it, and with "large" also
--- zoom in (see Spin). The frame starts empty.
+-- Two round arrows, like the front half of a ring on the floor. They show that a character can be turned around.
+function Theme.spinArrows(center, width, height)
+	local ring = make("Frame", { Name = "Arrows", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = center, Size = UDim2.fromOffset(width, height) })
+	local function at(turn)
+		return Vector2.new(width / 2 + math.sin(turn) * (width / 2 - 8), 4 + math.cos(turn) * (height - 8))
+	end
+	local function line(from, to)
+		local way, middle = to - from, (from + to) / 2
+		Theme.frame(Color3.new(1, 1, 1), UDim2.fromOffset(middle.X, middle.Y), UDim2.fromOffset(way.Magnitude + 2, 3), { Theme.corner(2) }, {
+			Name = "Line", AnchorPoint = Vector2.new(0.5, 0.5), Rotation = math.deg(math.atan2(way.Y, way.X)), BackgroundTransparency = 0.15, Parent = ring,
+		})
+	end
+	for _, side in { -1, 1 } do
+		for index = 0, 7 do
+			line(at(side * (0.16 + index * 0.16)), at(side * (0.16 + (index + 1) * 0.16)))
+		end
+		local tip, before = at(side * 1.5), at(side * 1.2)
+		local back = (before - tip).Unit * 10
+		for _, turn in { -0.62, 0.62 } do
+			line(tip, tip + Vector2.new(back.X * math.cos(turn) - back.Y * math.sin(turn), back.X * math.sin(turn) + back.Y * math.cos(turn)))
+		end
+	end
+	return ring
+end
+
+-- A player's own character with this outfit on. With hands "small" the player can spin it, and with "large" also zoom in (see Spin). The
+-- frame starts empty.
 function Theme.character(userId, looks, position, size, hands)
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
@@ -659,6 +684,9 @@ function Theme.character(userId, looks, position, size, hands)
 	if hands then
 		local button = make("TextButton", { Name = "Spin", Quiet = true, Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = viewport })
 		Spin.handle(button, hands == "large")
+		if hands == "small" then
+			Theme.spinArrows(UDim2.new(0.5, 0, 1, -1), 128, 30).Parent = button
+		end
 	end
 	task.spawn(function()
 		local body = bodyOf(userId, OutfitModels.needsBody(looks))
@@ -671,7 +699,7 @@ function Theme.character(userId, looks, position, size, hands)
 		OutfitModels.dress(model, looks)
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root then
-			Spin.add(viewport, camera, root.CFrame, hands == "large")
+			Spin.add(viewport, camera, root.CFrame, hands == "large", if looks.Hand then 1.35 else 1)
 		end
 	end)
 	return viewport

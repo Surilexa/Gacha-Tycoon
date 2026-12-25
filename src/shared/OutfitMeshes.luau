@@ -1,4 +1,4 @@
--- Made by tools/wardrobe/export.py together with the files assets/GG_Hair1.glb and so on. Do not change it by hand.
+-- Made by tools/wardrobe/export.py together with the files in assets/Import. Do not change it by hand.
 -- The meshes of every hairstyle and piece of clothing. Middle and Size are in studs, measured from the middle of Part, or from the spot
 -- of the slot (see OutfitModels) when there is none. One without a Side fits both. Covers means that the body part is not seen, and Top is
 -- what goes under hats.
@@ -263,220 +263,217 @@ return {
 		{ Mesh = "Feet_TideBoots__LeftLowerLeg", Middle = Vector3.new(-0.0136, -0.005, 0.0006), Size = Vector3.new(1.3927, 1.23, 1.3666), Part = "LowerLeg", Side = "Left" },
 	},
 	Hair_AshenShag = {
-		{ Mesh = "Hair_AshenShag2", Middle = Vector3.new(0, -0.3885, 0.144), Size = Vector3.new(2.7618, 1.9308, 1.9879) },
-		{ Mesh = "Hair_AshenShag2__Top", Middle = Vector3.new(0, 0.7739, 0.1184), Size = Vector3.new(2.8421, 1.0256, 1.9055), Top = true },
+		{ Mesh = "Hair_AshenShag3", Middle = Vector3.new(-0.0084, -0.1604, 0.1371), Size = Vector3.new(2.0077, 1.3002, 1.7762) },
+		{ Mesh = "Hair_AshenShag3__Top", Middle = Vector3.new(-0.0145, 0.6693, 0.0315), Size = Vector3.new(1.617, 0.7064, 1.5649), Top = true },
 	},
 	Hair_CloudFluff = {
-		{ Mesh = "Hair_CloudFluff", Middle = Vector3.new(0.0279, -0.187, 0.0377), Size = Vector3.new(2.4578, 1.6808, 2.482) },
-		{ Mesh = "Hair_CloudFluff__Top", Middle = Vector3.new(-0.0226, 0.7992, -0.4572), Size = Vector3.new(2.1799, 0.9842, 1.3485), Top = true },
-		{ Mesh = "Hair_CloudFluff__TopBack", Middle = Vector3.new(-0.0133, 0.6875, 0.5599), Size = Vector3.new(2.265, 0.9281, 1.4393), Top = true },
+		{ Mesh = "Hair_CloudFluff2", Middle = Vector3.new(-0.0162, -0.1032, 0.1623), Size = Vector3.new(2.1811, 1.178, 1.8342) },
+		{ Mesh = "Hair_CloudFluff2__Top", Middle = Vector3.new(0.0023, 0.6583, 0.021), Size = Vector3.new(1.9738, 0.6701, 1.6123), Top = true },
 	},
 	Hair_CocoaPup = {
-		{ Mesh = "Hair_CocoaPup", Middle = Vector3.new(-0.0109, -0.1587, 0.1451), Size = Vector3.new(2.4399, 1.6212, 2.4406) },
-		{ Mesh = "Hair_CocoaPup__Top", Middle = Vector3.new(-0.0033, 0.7434, 0.1405), Size = Vector3.new(2.1606, 0.9226, 2.0676), Top = true },
+		{ Mesh = "Hair_CocoaPup2", Middle = Vector3.new(0, -0.0962, 0.1787), Size = Vector3.new(2.3046, 1.1797, 1.8383) },
+		{ Mesh = "Hair_CocoaPup2__Top", Middle = Vector3.new(0, 0.6917, 0.0895), Size = Vector3.new(2.3046, 0.7518, 1.6007), Top = true },
 	},
 	Hair_CocoaWaves = {
-		{ Mesh = "Hair_CocoaWaves2", Middle = Vector3.new(-0.0683, -0.9815, 0.1162), Size = Vector3.new(2.9096, 3.1366, 2.516) },
-		{ Mesh = "Hair_CocoaWaves2__Top", Middle = Vector3.new(0.0042, 0.7356, 0.0858), Size = Vector3.new(1.6252, 0.9001, 1.679), Top = true },
+		{ Mesh = "Hair_CocoaWaves3", Middle = Vector3.new(0.0198, -0.8, 0.0753), Size = Vector3.new(2.2362, 2.5973, 1.8234) },
+		{ Mesh = "Hair_CocoaWaves3__Top", Middle = Vector3.new(-0.0019, 0.6559, 0.0453), Size = Vector3.new(1.5367, 0.7332, 1.471), Top = true },
 	},
 	Hair_CopperSweep = {
-		{ Mesh = "Hair_CopperSweep", Middle = Vector3.new(0.0845, -0.0469, 0.239), Size = Vector3.new(2.0579, 1.2911, 1.6018) },
-		{ Mesh = "Hair_CopperSweep__Top", Middle = Vector3.new(-0.1708, 0.8029, 0.1402), Size = Vector3.new(2.3408, 1.0515, 1.7995), Top = true },
+		{ Mesh = "Hair_CopperSweep2", Middle = Vector3.new(-0.0024, -0.1463, 0.1145), Size = Vector3.new(1.6109, 1.2576, 1.4171) },
+		{ Mesh = "Hair_CopperSweep2__Top", Middle = Vector3.new(0.0019, 0.59, 0.0482), Size = Vector3.new(1.518, 0.5724, 1.4176), Top = true },
 	},
 	Hair_CottonBob = {
-		{ Mesh = "Hair_CottonBob2", Middle = Vector3.new(0, -0.0636, 0.1032), Size = Vector3.new(2.0431, 1.1948, 1.7758) },
-		{ Mesh = "Hair_CottonBob2__Top", Middle = Vector3.new(-0.0206, 0.5902, 0.0804), Size = Vector3.new(1.7282, 0.6084, 1.7302), Top = true },
+		{ Mesh = "Hair_CottonBob3", Middle = Vector3.new(0.0138, -0.1276, 0.0929), Size = Vector3.new(1.6718, 1.2147, 1.5575) },
+		{ Mesh = "Hair_CottonBob3__Top", Middle = Vector3.new(0.0039, 0.6017, 0.0479), Size = Vector3.new(1.4971, 0.5682, 1.4674), Top = true },
 	},
 	Hair_CreamPup = {
-		{ Mesh = "Hair_CreamPup", Middle = Vector3.new(-0.0236, -0.2941, 0.1691), Size = Vector3.new(2.1576, 1.8327, 2.0517) },
-		{ Mesh = "Hair_CreamPup__Top", Middle = Vector3.new(0.0208, 0.7344, 0.1167), Size = Vector3.new(1.9664, 1.0149, 1.9085), Top = true },
+		{ Mesh = "Hair_CreamPup2", Middle = Vector3.new(-0.0048, -0.2242, 0.09), Size = Vector3.new(1.9285, 1.4448, 1.8298) },
+		{ Mesh = "Hair_CreamPup2__Top", Middle = Vector3.new(0.0218, 0.7395, 0.0511), Size = Vector3.new(1.6432, 0.8483, 1.4833), Top = true },
 	},
 	Hair_CrystalBraids = {
-		{ Mesh = "Hair_CrystalBraids", Middle = Vector3.new(-0.0183, -0.6321, 0.2576), Size = Vector3.new(2.8133, 2.4492, 2.6833) },
-		{ Mesh = "Hair_CrystalBraids__Top", Middle = Vector3.new(-0.0163, 0.652, 0.1154), Size = Vector3.new(2.0597, 0.8459, 1.8921), Top = true },
+		{ Mesh = "Hair_CrystalBraids2", Middle = Vector3.new(0.0177, -0.5901, 0.0082), Size = Vector3.new(2.1932, 2.3529, 1.9643) },
+		{ Mesh = "Hair_CrystalBraids2__Top", Middle = Vector3.new(0, 0.5829, 0.0625), Size = Vector3.new(1.7193, 0.5886, 1.4877), Top = true },
 	},
 	Hair_DollCurls = {
-		{ Mesh = "Hair_DollCurls2", Middle = Vector3.new(0, -0.8642, -0.0634), Size = Vector3.new(3.2432, 2.8308, 2.8163) },
-		{ Mesh = "Hair_DollCurls2__Top", Middle = Vector3.new(0.0239, 0.6053, 0.0828), Size = Vector3.new(2.9683, 0.656, 1.7375), Top = true },
+		{ Mesh = "Hair_DollCurls3", Middle = Vector3.new(-0.0088, -0.4582, -0.0621), Size = Vector3.new(3.0766, 2.5966, 1.9419) },
+		{ Mesh = "Hair_DollCurls3__Top", Middle = Vector3.new(0, 0.6032, -0.018), Size = Vector3.new(2.208, 0.5361, 1.3438), Top = true },
 	},
 	Hair_EmberCut = {
-		{ Mesh = "Hair_EmberCut", Middle = Vector3.new(0, -0.2022, 0.1566), Size = Vector3.new(2.6418, 1.6331, 2.1008) },
-		{ Mesh = "Hair_EmberCut__Top", Middle = Vector3.new(0, 0.6705, 0.071), Size = Vector3.new(1.9817, 0.8644, 1.903), Top = true },
+		{ Mesh = "Hair_EmberCut2", Middle = Vector3.new(0.012, -0.2385, 0.0628), Size = Vector3.new(2.0252, 1.4931, 1.8491) },
+		{ Mesh = "Hair_EmberCut2__Top", Middle = Vector3.new(0.0064, 0.573, 0.0713), Size = Vector3.new(1.7349, 0.6181, 1.568), Top = true },
 	},
 	Hair_FrostSpikes = {
-		{ Mesh = "Hair_FrostSpikes", Middle = Vector3.new(-0.0094, -0.1597, 0.1529), Size = Vector3.new(2.2535, 1.4862, 2.0572) },
-		{ Mesh = "Hair_FrostSpikes__Top", Middle = Vector3.new(-0.0071, 0.7517, 0.0475), Size = Vector3.new(2.1269, 0.9701, 2.1993), Top = true },
+		{ Mesh = "Hair_FrostSpikes2", Middle = Vector3.new(-0.0173, -0.0523, 0.1699), Size = Vector3.new(2.2533, 1.0812, 1.8756) },
+		{ Mesh = "Hair_FrostSpikes2__Top", Middle = Vector3.new(-0.0721, 0.613, 0.051), Size = Vector3.new(1.8078, 0.6131, 1.5887), Top = true },
 	},
 	Hair_FrostWolf = {
-		{ Mesh = "Hair_FrostWolf2", Middle = Vector3.new(0.0298, -0.9743, 0.2345), Size = Vector3.new(2.8461, 3.0098, 2.7525) },
-		{ Mesh = "Hair_FrostWolf2__Top", Middle = Vector3.new(0.0004, 0.7898, 0.1473), Size = Vector3.new(1.8556, 1.0185, 1.8076), Top = true },
+		{ Mesh = "Hair_FrostWolf3", Middle = Vector3.new(-0.0302, -0.8522, 0.0758), Size = Vector3.new(2.0363, 2.7013, 1.7674) },
+		{ Mesh = "Hair_FrostWolf3__Top", Middle = Vector3.new(0.0116, 0.7426, 0.0481), Size = Vector3.new(1.7296, 0.9429, 1.4761), Top = true },
 	},
 	Hair_GhostFish = {
-		{ Mesh = "Hair_GhostFish", Middle = Vector3.new(0, -0.2262, 0.1179), Size = Vector3.new(2.8825, 1.5991, 1.8979) },
-		{ Mesh = "Hair_GhostFish__Top", Middle = Vector3.new(0.0178, 0.8829, 0.0942), Size = Vector3.new(1.8493, 1.2305, 1.8504), Top = true },
+		{ Mesh = "Hair_GhostFish2", Middle = Vector3.new(0, -0.252, 0.0623), Size = Vector3.new(2.5626, 1.4928, 1.5922) },
+		{ Mesh = "Hair_GhostFish2__Top", Middle = Vector3.new(0.0203, 0.7953, 0.0369), Size = Vector3.new(1.5356, 0.9944, 1.4423), Top = true },
 	},
 	Hair_GoldenWaves = {
-		{ Mesh = "Hair_GoldenWaves2", Middle = Vector3.new(-0.0133, -0.8397, 0.1288), Size = Vector3.new(2.8654, 2.9554, 2.6906) },
-		{ Mesh = "Hair_GoldenWaves2__Top", Middle = Vector3.new(0, 0.6099, 0.068), Size = Vector3.new(1.7237, 0.6924, 1.6405), Top = true },
+		{ Mesh = "Hair_GoldenWaves3", Middle = Vector3.new(0.0043, -0.8644, 0.1163), Size = Vector3.new(2.2842, 2.7327, 1.8908) },
+		{ Mesh = "Hair_GoldenWaves3__Top", Middle = Vector3.new(0.0122, 0.5667, 0.0657), Size = Vector3.new(1.5155, 0.5666, 1.421), Top = true },
 	},
 	Hair_HeartTwins = {
-		{ Mesh = "Hair_HeartTwins2", Middle = Vector3.new(0, -0.3275, -0.258), Size = Vector3.new(3.0009, 2.2856, 2.3403) },
-		{ Mesh = "Hair_HeartTwins2__Top", Middle = Vector3.new(0, 0.5953, 0.0336), Size = Vector3.new(3.0009, 0.6803, 1.6603), Top = true },
+		{ Mesh = "Hair_HeartTwins3", Middle = Vector3.new(0.0145, -0.6378, -0.1787), Size = Vector3.new(2.9138, 2.6692, 1.7785) },
+		{ Mesh = "Hair_HeartTwins3__Top", Middle = Vector3.new(0, 0.5923, -0.0461), Size = Vector3.new(2.0774, 0.5622, 1.4153), Top = true },
 	},
 	Hair_HimeVeil = {
-		{ Mesh = "Hair_HimeVeil", Middle = Vector3.new(-0.0619, -1.0896, 0.3173), Size = Vector3.new(2.8877, 3.3703, 2.4478) },
-		{ Mesh = "Hair_HimeVeil__Top", Middle = Vector3.new(-0.0001, 0.6273, 0.0624), Size = Vector3.new(1.7654, 0.7509, 1.8095), Top = true },
+		{ Mesh = "Hair_HimeVeil2", Middle = Vector3.new(0.007, -1.0994, 0.0725), Size = Vector3.new(1.8408, 3.1986, 1.6143) },
+		{ Mesh = "Hair_HimeVeil2__Top", Middle = Vector3.new(0.0108, 0.5771, 0.0188), Size = Vector3.new(1.4148, 0.5937, 1.3927), Top = true },
 	},
 	Hair_HoneyTail = {
-		{ Mesh = "Hair_HoneyTail2", Middle = Vector3.new(0.2045, -0.413, 0.1177), Size = Vector3.new(2.6954, 2.8686, 2.5076) },
-		{ Mesh = "Hair_HoneyTail2__Top", Middle = Vector3.new(0, 0.5908, 0.0389), Size = Vector3.new(1.8054, 0.6555, 1.6141), Top = true },
+		{ Mesh = "Hair_HoneyTail3", Middle = Vector3.new(0.3748, -0.4514, -0.1961), Size = Vector3.new(2.3113, 2.4126, 1.9298) },
+		{ Mesh = "Hair_HoneyTail3__Top", Middle = Vector3.new(0.0973, 0.5889, 0.0025), Size = Vector3.new(1.5598, 0.584, 1.4025), Top = true },
 	},
 	Hair_ImpTwins = {
-		{ Mesh = "Hair_ImpTwins", Middle = Vector3.new(0.034, -0.8225, -0.2427), Size = Vector3.new(3.4697, 3.1988, 2.3451) },
-		{ Mesh = "Hair_ImpTwins__Top", Middle = Vector3.new(-0.0013, 0.8615, 0.0457), Size = Vector3.new(2.0563, 1.2821, 1.7347), Top = true },
+		{ Mesh = "Hair_ImpTwins2", Middle = Vector3.new(0.0065, -0.7839, -0.228), Size = Vector3.new(3.0247, 3.1674, 1.8736) },
+		{ Mesh = "Hair_ImpTwins2__Top", Middle = Vector3.new(0, 0.9102, -0.0362), Size = Vector3.new(1.61, 1.1847, 1.4023), Top = true },
 	},
 	Hair_InkCrop = {
-		{ Mesh = "Hair_InkCrop", Middle = Vector3.new(0, -0.0432, 0.05), Size = Vector3.new(1.9855, 1.192, 1.8527) },
-		{ Mesh = "Hair_InkCrop__Top", Middle = Vector3.new(0, 0.7406, 0.0488), Size = Vector3.new(1.8127, 0.9519, 1.855), Top = true },
+		{ Mesh = "Hair_InkCrop2", Middle = Vector3.new(-0.0059, -0.0407, 0.0489), Size = Vector3.new(1.6627, 1.0386, 1.5341) },
+		{ Mesh = "Hair_InkCrop2__Top", Middle = Vector3.new(0.0006, 0.5983, 0.038), Size = Vector3.new(1.555, 0.5558, 1.4742), Top = true },
 	},
 	Hair_InkCurls = {
-		{ Mesh = "Hair_InkCurls", Middle = Vector3.new(0.0479, -0.1149, 0.132), Size = Vector3.new(2.2581, 1.3691, 2.0149) },
-		{ Mesh = "Hair_InkCurls__Top", Middle = Vector3.new(0.0058, 0.718, 0.0997), Size = Vector3.new(1.9733, 0.7724, 1.9504), Top = true },
+		{ Mesh = "Hair_InkCurls2", Middle = Vector3.new(0.0206, -0.1815, 0.1799), Size = Vector3.new(2.0444, 1.2917, 1.6792) },
+		{ Mesh = "Hair_InkCurls2__Top", Middle = Vector3.new(0.0004, 0.5839, 0.0886), Size = Vector3.new(1.6041, 0.5518, 1.5051), Top = true },
 	},
 	Hair_InkMess = {
-		{ Mesh = "Hair_InkMess", Middle = Vector3.new(0.0359, -0.085, 0.098), Size = Vector3.new(2.0408, 1.2899, 1.9241) },
-		{ Mesh = "Hair_InkMess__Top", Middle = Vector3.new(-0.0027, 0.7158, 0.0692), Size = Vector3.new(1.9373, 0.9328, 1.9221), Top = true },
+		{ Mesh = "Hair_InkMess2", Middle = Vector3.new(0.0119, -0.0527, 0.1258), Size = Vector3.new(2.0687, 1.0617, 1.7234) },
+		{ Mesh = "Hair_InkMess2__Top", Middle = Vector3.new(0.0508, 0.6425, 0.0609), Size = Vector3.new(1.7588, 0.6434, 1.5893), Top = true },
 	},
 	Hair_InkSpikes = {
-		{ Mesh = "Hair_InkSpikes", Middle = Vector3.new(-0.0166, -0.1615, 0.1765), Size = Vector3.new(2.422, 1.5704, 2.2091) },
-		{ Mesh = "Hair_InkSpikes__Top", Middle = Vector3.new(-0.0277, 0.8305, -0.0197), Size = Vector3.new(2.254, 1.1123, 2.3247), Top = true },
+		{ Mesh = "Hair_InkSpikes2", Middle = Vector3.new(-0.0133, -0.0841, 0.1581), Size = Vector3.new(2.117, 1.146, 1.8751) },
+		{ Mesh = "Hair_InkSpikes2__Top", Middle = Vector3.new(0.0018, 0.6255, 0.1142), Size = Vector3.new(2.1059, 0.6073, 1.7698), Top = true },
 	},
 	Hair_IvoryFox = {
-		{ Mesh = "Hair_IvoryFox", Middle = Vector3.new(-0.0711, -1.6954, 0.4886), Size = Vector3.new(3.7322, 4.5851, 2.9215) },
-		{ Mesh = "Hair_IvoryFox__Top", Middle = Vector3.new(0, 0.818, 0.0684), Size = Vector3.new(1.8451, 1.1364, 1.7805), Top = true },
+		{ Mesh = "Hair_IvoryFox2", Middle = Vector3.new(0.0287, -1.4181, 0.1063), Size = Vector3.new(2.2023, 3.8757, 1.8526) },
+		{ Mesh = "Hair_IvoryFox2__Top", Middle = Vector3.new(0, 0.7854, 0.0345), Size = Vector3.new(1.6287, 1.0068, 1.452), Top = true },
 	},
 	Hair_LavenderBob = {
-		{ Mesh = "Hair_LavenderBob2", Middle = Vector3.new(0, -0.1971, 0.1302), Size = Vector3.new(1.9292, 1.5125, 1.7938) },
-		{ Mesh = "Hair_LavenderBob2__Top", Middle = Vector3.new(-0.0046, 0.5948, 0.1026), Size = Vector3.new(1.8227, 0.6986, 1.7387), Top = true },
+		{ Mesh = "Hair_LavenderBob3", Middle = Vector3.new(0.0062, -0.132, 0.0801), Size = Vector3.new(1.6806, 1.231, 1.5501) },
+		{ Mesh = "Hair_LavenderBob3__Top", Middle = Vector3.new(0.0158, 0.5819, 0.0491), Size = Vector3.new(1.5413, 0.5362, 1.4503), Top = true },
 	},
 	Hair_LilacCurls = {
-		{ Mesh = "Hair_LilacCurls", Middle = Vector3.new(-0.0251, -0.1649, -0.1884), Size = Vector3.new(2.6738, 1.5082, 1.8099) },
-		{ Mesh = "Hair_LilacCurls__Back", Middle = Vector3.new(-0.0133, -0.1675, 0.8963), Size = Vector3.new(2.4976, 1.5224, 0.8571) },
-		{ Mesh = "Hair_LilacCurls__Top", Middle = Vector3.new(0, 0.7137, 0.0186), Size = Vector3.new(1.9937, 0.8279, 1.9204), Top = true },
+		{ Mesh = "Hair_LilacCurls2", Middle = Vector3.new(-0.013, -0.4043, 0.0344), Size = Vector3.new(2.1992, 1.8156, 1.8884) },
+		{ Mesh = "Hair_LilacCurls2__Top", Middle = Vector3.new(-0.0015, 0.6301, -0.0569), Size = Vector3.new(1.6121, 0.6682, 1.7059), Top = true },
 	},
 	Hair_LilacTwins = {
-		{ Mesh = "Hair_LilacTwins2", Middle = Vector3.new(0.0133, -0.4508, -0.2738), Size = Vector3.new(3.3718, 3.0533, 2.3737) },
-		{ Mesh = "Hair_LilacTwins2__Top", Middle = Vector3.new(0, 0.6669, 0.0636), Size = Vector3.new(2.9623, 0.7682, 1.6388), Top = true },
+		{ Mesh = "Hair_LilacTwins3", Middle = Vector3.new(0.0075, -0.6003, -0.2759), Size = Vector3.new(3.0725, 2.7828, 1.9713) },
+		{ Mesh = "Hair_LilacTwins3__Top", Middle = Vector3.new(0, 0.6202, -0.0152), Size = Vector3.new(2.5012, 0.5843, 1.359), Top = true },
 	},
 	Hair_LionMane = {
-		{ Mesh = "Hair_LionMane2", Middle = Vector3.new(-0.0167, -0.9939, 0.1344), Size = Vector3.new(2.6211, 3.1531, 2.3579) },
-		{ Mesh = "Hair_LionMane2__Top", Middle = Vector3.new(0, 0.6868, 0.1939), Size = Vector3.new(1.9852, 0.8165, 1.5527), Top = true },
+		{ Mesh = "Hair_LionMane3", Middle = Vector3.new(-0.0267, -0.6022, 0.1617), Size = Vector3.new(1.9898, 2.3409, 2.2126) },
+		{ Mesh = "Hair_LionMane3__Top", Middle = Vector3.new(0.003, 0.6203, 0.0926), Size = Vector3.new(1.6082, 0.644, 1.4551), Top = true },
 	},
 	Hair_MintTail = {
-		{ Mesh = "Hair_MintTail", Middle = Vector3.new(0.3986, -0.0097, 0.104), Size = Vector3.new(2.5761, 1.8604, 1.8323) },
-		{ Mesh = "Hair_MintTail__Top", Middle = Vector3.new(0.2025, 0.6575, 0.0693), Size = Vector3.new(2.1839, 0.8011, 1.7992), Top = true },
+		{ Mesh = "Hair_MintTail2", Middle = Vector3.new(0.3633, 0.0278, 0.0948), Size = Vector3.new(2.475, 1.5397, 1.6093) },
+		{ Mesh = "Hair_MintTail2__Top", Middle = Vector3.new(0.2735, 0.6165, 0.0368), Size = Vector3.new(2.0725, 0.6091, 1.4747), Top = true },
 	},
 	Hair_MochaWaves = {
-		{ Mesh = "Hair_MochaWaves", Middle = Vector3.new(0.0497, -0.5184, -0.1166), Size = Vector3.new(3.2614, 2.2237, 2.1809) },
-		{ Mesh = "Hair_MochaWaves__Back", Middle = Vector3.new(-0.0027, -0.8926, 1.2667), Size = Vector3.new(3.5183, 2.955, 1.3125) },
-		{ Mesh = "Hair_MochaWaves__Top", Middle = Vector3.new(0, 0.6584, 0.0601), Size = Vector3.new(1.9012, 0.8067, 1.7967), Top = true },
+		{ Mesh = "Hair_MochaWaves2", Middle = Vector3.new(0.0531, -0.7053, 0.0867), Size = Vector3.new(2.3212, 2.4836, 1.785) },
+		{ Mesh = "Hair_MochaWaves2__Top", Middle = Vector3.new(-0.0026, 0.5755, 0.0608), Size = Vector3.new(1.5454, 0.5923, 1.4875), Top = true },
 	},
 	Hair_MoonBraids = {
-		{ Mesh = "Hair_MoonBraids", Middle = Vector3.new(-0.138, -1.232, 0.3591), Size = Vector3.new(3.5176, 3.6636, 2.8582) },
-		{ Mesh = "Hair_MoonBraids__Top", Middle = Vector3.new(0.0017, 0.6592, 0.1626), Size = Vector3.new(1.9002, 0.786, 1.9416), Top = true },
+		{ Mesh = "Hair_MoonBraids2", Middle = Vector3.new(0.0009, -0.8986, 0.073), Size = Vector3.new(1.8605, 2.9794, 2.086) },
+		{ Mesh = "Hair_MoonBraids2__Top", Middle = Vector3.new(0.0114, 0.5736, 0.1665), Size = Vector3.new(1.7808, 0.6105, 1.755), Top = true },
 	},
 	Hair_NeonBob = {
-		{ Mesh = "Hair_NeonBob2", Middle = Vector3.new(-0.0042, -0.1592, 0.1159), Size = Vector3.new(2.1023, 1.4099, 1.8071) },
-		{ Mesh = "Hair_NeonBob2__Top", Middle = Vector3.new(-0.0361, 0.5834, 0.0933), Size = Vector3.new(1.7269, 0.5826, 1.7299), Top = true },
+		{ Mesh = "Hair_NeonBob3", Middle = Vector3.new(-0.0068, -0.1246, 0.135), Size = Vector3.new(1.9365, 1.2096, 1.6757) },
+		{ Mesh = "Hair_NeonBob3__Top", Middle = Vector3.new(-0.0016, 0.5979, 0.0326), Size = Vector3.new(1.5159, 0.5559, 1.4513), Top = true },
 	},
 	Hair_NightshadeFall = {
-		{ Mesh = "Hair_NightshadeFall", Middle = Vector3.new(0.0226, -0.5321, 0.2696), Size = Vector3.new(2.4847, 2.2423, 2.2721) },
-		{ Mesh = "Hair_NightshadeFall__Top", Middle = Vector3.new(-0.0047, 0.662, 0.0938), Size = Vector3.new(1.9376, 0.8401, 1.9204), Top = true },
+		{ Mesh = "Hair_NightshadeFall2", Middle = Vector3.new(0.0122, -0.6177, 0.0695), Size = Vector3.new(1.8323, 2.2692, 1.7947) },
+		{ Mesh = "Hair_NightshadeFall2__Top", Middle = Vector3.new(-0.006, 0.5782, 0.0371), Size = Vector3.new(1.5331, 0.5434, 1.4971), Top = true },
 	},
 	Hair_PlumBlossom = {
-		{ Mesh = "Hair_PlumBlossom2", Middle = Vector3.new(0.02, -1.0499, -0.2751), Size = Vector3.new(3.0201, 3.1561, 2.2692) },
-		{ Mesh = "Hair_PlumBlossom2__Top", Middle = Vector3.new(-0.008, 0.6453, 0.0502), Size = Vector3.new(1.8875, 0.7105, 1.6186), Top = true },
+		{ Mesh = "Hair_PlumBlossom3", Middle = Vector3.new(0.0015, -0.8931, -0.6131), Size = Vector3.new(2.3226, 2.7513, 1.0547) },
+		{ Mesh = "Hair_PlumBlossom3__Back", Middle = Vector3.new(0.0074, -0.1626, 0.2158), Size = Vector3.new(2.1213, 1.2828, 0.9832) },
+		{ Mesh = "Hair_PlumBlossom3__Top", Middle = Vector3.new(0.0063, 0.5984, -0.0357), Size = Vector3.new(1.6031, 0.566, 1.3828), Top = true },
 	},
 	Hair_RavenCrop = {
-		{ Mesh = "Hair_RavenCrop", Middle = Vector3.new(-0.0059, -0.0591, 0.0184), Size = Vector3.new(1.819, 1.2681, 1.935) },
-		{ Mesh = "Hair_RavenCrop__Top", Middle = Vector3.new(-0.0059, 0.734, 0.0134), Size = Vector3.new(1.819, 0.9252, 1.9386), Top = true },
+		{ Mesh = "Hair_RavenCrop2", Middle = Vector3.new(0.0077, -0.044, 0.0801), Size = Vector3.new(1.5931, 1.0871, 1.4729) },
+		{ Mesh = "Hair_RavenCrop2__Top", Middle = Vector3.new(0.0081, 0.5848, 0.0635), Size = Vector3.new(1.5325, 0.5365, 1.4511), Top = true },
 	},
 	Hair_RavenSpikes = {
-		{ Mesh = "Hair_RavenSpikes", Middle = Vector3.new(0, -0.0871, 0.0992), Size = Vector3.new(2.2458, 1.3055, 1.997) },
-		{ Mesh = "Hair_RavenSpikes__Top", Middle = Vector3.new(0.0066, 0.6824, 0.054), Size = Vector3.new(1.8909, 0.8895, 1.9435), Top = true },
+		{ Mesh = "Hair_RavenSpikes2", Middle = Vector3.new(0.0041, -0.0792, 0.1241), Size = Vector3.new(1.9979, 1.115, 1.67) },
+		{ Mesh = "Hair_RavenSpikes2__Top", Middle = Vector3.new(0.0027, 0.6066, 0.0445), Size = Vector3.new(1.7035, 0.5775, 1.5021), Top = true },
 	},
 	Hair_RoninTail = {
-		{ Mesh = "Hair_RoninTail", Middle = Vector3.new(-0.0019, 0.2904, 0.3209), Size = Vector3.new(1.8527, 2.1232, 2.397) },
-		{ Mesh = "Hair_RoninTail__Top", Middle = Vector3.new(0, 0.6973, 0.0787), Size = Vector3.new(1.7238, 0.8522, 1.6148), Top = true },
+		{ Mesh = "Hair_RoninTail2", Middle = Vector3.new(0.0012, 0.1954, 0.2999), Size = Vector3.new(1.5029, 2.0158, 2.0553) },
+		{ Mesh = "Hair_RoninTail2__Top", Middle = Vector3.new(-0.0054, 0.6297, 0.0214), Size = Vector3.new(1.4765, 0.6535, 1.4399), Top = true },
 	},
 	Hair_RoseCurls = {
-		{ Mesh = "Hair_RoseCurls", Middle = Vector3.new(0.0148, -0.2488, -0.2005), Size = Vector3.new(2.4302, 1.7364, 1.8268) },
-		{ Mesh = "Hair_RoseCurls__Back", Middle = Vector3.new(0.0019, -0.1749, 0.8594), Size = Vector3.new(2.3584, 1.5378, 1.0142) },
-		{ Mesh = "Hair_RoseCurls__Top", Middle = Vector3.new(0.003, 0.6562, 0.06), Size = Vector3.new(1.8279, 0.7511, 1.8304), Top = true },
+		{ Mesh = "Hair_RoseCurls2", Middle = Vector3.new(-0.027, -0.4165, 0.081), Size = Vector3.new(2.2127, 1.8288, 1.736) },
+		{ Mesh = "Hair_RoseCurls2__Top", Middle = Vector3.new(0.0034, 0.5832, 0.0617), Size = Vector3.new(1.5856, 0.5748, 1.4903), Top = true },
 	},
 	Hair_RoseLamb = {
-		{ Mesh = "Hair_RoseLamb2", Middle = Vector3.new(0.119, -1.0681, 0.1985), Size = Vector3.new(3.9294, 3.274, 2.6594) },
-		{ Mesh = "Hair_RoseLamb2__Top", Middle = Vector3.new(-0.0088, 0.6502, 0.0934), Size = Vector3.new(1.6682, 0.7932, 1.7544), Top = true },
+		{ Mesh = "Hair_RoseLamb3", Middle = Vector3.new(0.0249, -0.8394, 0.1224), Size = Vector3.new(2.2117, 2.7342, 1.8057) },
+		{ Mesh = "Hair_RoseLamb3__Top", Middle = Vector3.new(0.0018, 0.7422, 0.0467), Size = Vector3.new(1.5644, 0.8986, 1.4609), Top = true },
 	},
 	Hair_RoseSweep = {
-		{ Mesh = "Hair_RoseSweep2", Middle = Vector3.new(0.0836, -0.3044, 0.1446), Size = Vector3.new(2.0011, 1.8672, 1.981) },
-		{ Mesh = "Hair_RoseSweep2__Top", Middle = Vector3.new(0.0243, 0.6767, 0.1158), Size = Vector3.new(1.8663, 0.7529, 1.8035), Top = true },
+		{ Mesh = "Hair_RoseSweep3", Middle = Vector3.new(-0.0028, -0.118, 0.0986), Size = Vector3.new(1.859, 1.185, 1.5559) },
+		{ Mesh = "Hair_RoseSweep3__Top", Middle = Vector3.new(0.0205, 0.5779, 0.0422), Size = Vector3.new(1.5663, 0.5478, 1.4334), Top = true },
 	},
 	Hair_ScarletBob = {
-		{ Mesh = "Hair_ScarletBob", Middle = Vector3.new(-0.0149, -0.121, 0.1266), Size = Vector3.new(2.0152, 1.4428, 1.9639) },
-		{ Mesh = "Hair_ScarletBob__Top", Middle = Vector3.new(-0.0162, 0.7104, 0.0889), Size = Vector3.new(1.9831, 0.8345, 1.9053), Top = true },
+		{ Mesh = "Hair_ScarletBob2", Middle = Vector3.new(0.0022, -0.1182, 0.1127), Size = Vector3.new(1.8617, 1.2159, 1.6327) },
+		{ Mesh = "Hair_ScarletBob2__Top", Middle = Vector3.new(0.0085, 0.6331, 0.0357), Size = Vector3.new(1.5063, 0.6621, 1.4594), Top = true },
 	},
 	Hair_ScarletRibbon = {
-		{ Mesh = "Hair_ScarletRibbon2", Middle = Vector3.new(-0.0185, -1.1614, 0.2701), Size = Vector3.new(4.0334, 3.6327, 2.765) },
-		{ Mesh = "Hair_ScarletRibbon2__Top", Middle = Vector3.new(-0.0875, 0.5941, 0.1349), Size = Vector3.new(1.9475, 0.6818, 1.7996), Top = true },
+		{ Mesh = "Hair_ScarletRibbon3", Middle = Vector3.new(-0.2154, -0.96, 0.0869), Size = Vector3.new(2.2738, 2.9637, 1.7517) },
+		{ Mesh = "Hair_ScarletRibbon3__Top", Middle = Vector3.new(-0.0388, 0.564, 0.0946), Size = Vector3.new(1.8256, 0.572, 1.5961), Top = true },
 	},
 	Hair_SilverSage = {
-		{ Mesh = "Hair_SilverSage2", Middle = Vector3.new(0, -1.4232, 0.0251), Size = Vector3.new(2.3605, 3.8568, 2.2492) },
-		{ Mesh = "Hair_SilverSage2__Top", Middle = Vector3.new(0, 0.7792, 0.0596), Size = Vector3.new(1.8026, 1.033, 1.5012), Top = true },
+		{ Mesh = "Hair_SilverSage3", Middle = Vector3.new(0, -1.0855, 0.0957), Size = Vector3.new(1.6865, 3.2111, 1.781) },
+		{ Mesh = "Hair_SilverSage3__Top", Middle = Vector3.new(0.0034, 0.841, 0.0626), Size = Vector3.new(1.4711, 1.0834, 1.3845), Top = true },
 	},
 	Hair_SnowVeil = {
-		{ Mesh = "Hair_SnowVeil2", Middle = Vector3.new(0.3859, -1.3825, 0.3021), Size = Vector3.new(3.9729, 3.9625, 2.8879) },
-		{ Mesh = "Hair_SnowVeil2__Top", Middle = Vector3.new(0.0026, 0.5831, 0.0787), Size = Vector3.new(1.6357, 0.6134, 1.6883), Top = true },
+		{ Mesh = "Hair_SnowVeil3", Middle = Vector3.new(0.0039, -1.0048, 0.2951), Size = Vector3.new(1.6222, 3.015, 2.1697) },
+		{ Mesh = "Hair_SnowVeil3__Top", Middle = Vector3.new(-0.0175, 0.598, 0.026), Size = Vector3.new(1.4709, 0.5723, 1.4414), Top = true },
 	},
 	Hair_SpikedFade = {
-		{ Mesh = "Hair_SpikedFade2", Middle = Vector3.new(0.0052, 0.1032, 0.0106), Size = Vector3.new(1.4345, 0.764, 1.7278) },
-		{ Mesh = "Hair_SpikedFade2__Top", Middle = Vector3.new(-0.0088, 0.722, -0.05), Size = Vector3.new(1.6242, 0.7964, 1.759), Top = true },
+		{ Mesh = "Hair_SpikedFade3", Middle = Vector3.new(0.01, 0.009, 0.0309), Size = Vector3.new(1.7367, 0.898, 1.5061) },
+		{ Mesh = "Hair_SpikedFade3__Top", Middle = Vector3.new(0.0089, 0.7141, -0.0512), Size = Vector3.new(1.7362, 0.7387, 1.6702), Top = true },
 	},
 	Hair_SplitDye = {
-		{ Mesh = "Hair_SplitDye", Middle = Vector3.new(0.0001, -0.088, 0.1232), Size = Vector3.new(1.9838, 1.4417, 1.8316) },
-		{ Mesh = "Hair_SplitDye__Top", Middle = Vector3.new(0.0002, 0.6731, 0.0796), Size = Vector3.new(1.7826, 0.7381, 1.7749), Top = true },
+		{ Mesh = "Hair_SplitDye2", Middle = Vector3.new(-0.0089, -0.124, 0.0723), Size = Vector3.new(1.6966, 1.2527, 1.5993) },
+		{ Mesh = "Hair_SplitDye2__Top", Middle = Vector3.new(0, 0.5805, 0.0119), Size = Vector3.new(1.5252, 0.5966, 1.4785), Top = true },
 	},
 	Hair_StormShag = {
-		{ Mesh = "Hair_StormShag2", Middle = Vector3.new(-0.0285, -0.8764, 0.2334), Size = Vector3.new(2.7791, 2.7981, 2.2816) },
-		{ Mesh = "Hair_StormShag2__Top", Middle = Vector3.new(0.009, 0.6225, 0.1576), Size = Vector3.new(1.9544, 0.7489, 1.9193), Top = true },
+		{ Mesh = "Hair_StormShag3", Middle = Vector3.new(0.0108, -0.5474, 0.132), Size = Vector3.new(2.225, 2.151, 1.9595) },
+		{ Mesh = "Hair_StormShag3__Top", Middle = Vector3.new(-0.0013, 0.6083, 0.1642), Size = Vector3.new(2.1191, 0.6348, 1.6881), Top = true },
 	},
 	Hair_TeddyWaves = {
-		{ Mesh = "Hair_TeddyWaves", Middle = Vector3.new(0.0377, -0.9283, 0.2463), Size = Vector3.new(2.9359, 3.1338, 2.9199) },
-		{ Mesh = "Hair_TeddyWaves__Top", Middle = Vector3.new(-0.0191, 0.6559, 0.149), Size = Vector3.new(1.7403, 0.7796, 1.9166), Top = true },
+		{ Mesh = "Hair_TeddyWaves2", Middle = Vector3.new(0.033, -0.7198, 0.1101), Size = Vector3.new(2.2219, 2.442, 1.8161) },
+		{ Mesh = "Hair_TeddyWaves2__Top", Middle = Vector3.new(-0.0584, 0.5814, 0.0437), Size = Vector3.new(1.6357, 0.5929, 1.4772), Top = true },
 	},
 	Hair_TideBob = {
-		{ Mesh = "Hair_TideBob", Middle = Vector3.new(0.0106, -0.1514, 0.0732), Size = Vector3.new(1.9203, 1.5553, 1.871) },
-		{ Mesh = "Hair_TideBob__Top", Middle = Vector3.new(0, 0.6673, 0.0694), Size = Vector3.new(1.7805, 0.766, 1.7886), Top = true },
+		{ Mesh = "Hair_TideBob2", Middle = Vector3.new(0.0131, -0.2268, 0.1118), Size = Vector3.new(1.7521, 1.5732, 1.6876) },
+		{ Mesh = "Hair_TideBob2__Top", Middle = Vector3.new(0.0052, 0.5732, 0.0475), Size = Vector3.new(1.5656, 0.6161, 1.4569), Top = true },
 	},
 	Hair_TideLocs = {
-		{ Mesh = "Hair_TideLocs2", Middle = Vector3.new(0.0005, -0.5755, 0.3285), Size = Vector3.new(1.9849, 3.6105, 2.4156) },
-		{ Mesh = "Hair_TideLocs2__Top", Middle = Vector3.new(-0.0086, 0.6753, 0.1116), Size = Vector3.new(1.6011, 0.7607, 1.4357), Top = true },
+		{ Mesh = "Hair_TideLocs3", Middle = Vector3.new(0, -0.1242, 0.1273), Size = Vector3.new(1.7498, 2.3523, 1.9366) },
+		{ Mesh = "Hair_TideLocs3__Top", Middle = Vector3.new(-0.0034, 0.6888, 0.0699), Size = Vector3.new(1.4038, 0.7566, 1.2904), Top = true },
 	},
 	Hair_ValkyrieBraids = {
-		{ Mesh = "Hair_ValkyrieBraids2", Middle = Vector3.new(-0.0147, -0.907, 0.2531), Size = Vector3.new(2.9182, 2.9811, 2.7258) },
-		{ Mesh = "Hair_ValkyrieBraids2__Top", Middle = Vector3.new(0, 0.7122, 0.1087), Size = Vector3.new(2.5253, 0.8869, 1.7146), Top = true },
+		{ Mesh = "Hair_ValkyrieBraids3", Middle = Vector3.new(0.0021, -0.9299, 0.0955), Size = Vector3.new(2.0749, 2.8924, 1.8041) },
+		{ Mesh = "Hair_ValkyrieBraids3__Top", Middle = Vector3.new(0, 0.6557, -0.0172), Size = Vector3.new(1.9228, 0.7293, 1.5999), Top = true },
 	},
 	Hair_VioletCascade = {
-		{ Mesh = "Hair_VioletCascade2", Middle = Vector3.new(0, -1.2211, 0.2343), Size = Vector3.new(5.0423, 3.7987, 2.7375) },
-		{ Mesh = "Hair_VioletCascade2__Top", Middle = Vector3.new(0, 0.57, 0.0711), Size = Vector3.new(1.715, 0.6222, 1.6398), Top = true },
+		{ Mesh = "Hair_VioletCascade3", Middle = Vector3.new(-0.0039, -1.1938, 0.1444), Size = Vector3.new(1.7781, 3.3896, 1.8604) },
+		{ Mesh = "Hair_VioletCascade3__Top", Middle = Vector3.new(-0.0119, 0.5839, 0.0309), Size = Vector3.new(1.4863, 0.5997, 1.4244), Top = true },
 	},
 	Hair_WildTail = {
 		{ Mesh = "Hair_WildTail", Middle = Vector3.new(0.3315, -0.5289, 0.1274), Size = Vector3.new(2.898, 3.7793, 2.6092) },
 		{ Mesh = "Hair_WildTail__Top", Middle = Vector3.new(0, 0.9439, 0.0653), Size = Vector3.new(1.9731, 1.4185, 1.8198), Top = true },
 	},
 	Hair_WindPonytail = {
-		{ Mesh = "Hair_WindPonytail2", Middle = Vector3.new(-0.2948, -0.6299, 0.3757), Size = Vector3.new(3.0717, 3.6704, 2.5046) },
-		{ Mesh = "Hair_WindPonytail2__Top", Middle = Vector3.new(-0.218, 0.7308, 0.0471), Size = Vector3.new(2.4863, 1.0043, 1.7187), Top = true },
+		{ Mesh = "Hair_WindPonytail3", Middle = Vector3.new(0.0815, -0.5331, 0.3519), Size = Vector3.new(1.7144, 2.887, 2.225) },
+		{ Mesh = "Hair_WindPonytail3__Top", Middle = Vector3.new(0, 0.6037, 0.0155), Size = Vector3.new(1.3935, 0.5665, 1.4599), Top = true },
 	},
 	Hand_DrakeBlade = {
 		{ Mesh = "Hand_DrakeBlade", Middle = Vector3.new(0, 0.2256, -1.0615), Size = Vector3.new(0.25, 0.9651, 4.7323) },
@@ -485,7 +482,7 @@ return {
 		{ Mesh = "Hand_LaceParasol", Middle = Vector3.new(-0.5299, 2.0401, 0.7788), Size = Vector3.new(3.6706, 6.3171, 3.6412) },
 	},
 	Hand_LotusStaff = {
-		{ Mesh = "Hand_LotusStaff", Middle = Vector3.new(0.0121, 0.775, 0), Size = Vector3.new(2.4039, 6.65, 0.48) },
+		{ Mesh = "Hand_LotusStaff2", Middle = Vector3.new(-0.0059, 0.11, 0.0076), Size = Vector3.new(2.1981, 7.02, 0.4295) },
 	},
 	Hand_NeonPhone = {
 		{ Mesh = "Hand_NeonPhone", Middle = Vector3.new(0.508, 0.371, 0.0152), Size = Vector3.new(1.453, 1.4586, 0.8458) },
@@ -497,52 +494,52 @@ return {
 		{ Mesh = "Hand_SugarSatchel", Middle = Vector3.new(0.0203, -0.293, 0.1166), Size = Vector3.new(0.8413, 1.0539, 0.6264) },
 	},
 	Head_BlossomPin = {
-		{ Mesh = "Head_BlossomPin", Middle = Vector3.new(-0.6507, 0.2493, -0.5061), Size = Vector3.new(0.986, 1.7034, 0.8649) },
+		{ Mesh = "Head_BlossomPin2", Middle = Vector3.new(-0.4736, 0.2245, -0.365), Size = Vector3.new(0.8085, 1.3968, 0.7092) },
 	},
 	Head_KittyTrapper = {
-		{ Mesh = "Head_KittyTrapper", Middle = Vector3.new(0, -0.0998, -0.0277), Size = Vector3.new(2.246, 2.9105, 1.8568) },
+		{ Mesh = "Head_KittyTrapper2", Middle = Vector3.new(0, 0.1672, -0.0257), Size = Vector3.new(2.0888, 2.7067, 1.7268) },
 	},
 	Head_MoonBeret = {
 		{ Mesh = "Head_MoonBeret", Middle = Vector3.new(0.1055, 0.5024, 0.04), Size = Vector3.new(1.7142, 0.9769, 1.7632) },
 	},
 	Head_NeonCat = {
-		{ Mesh = "Head_NeonCat", Middle = Vector3.new(0, 0.3728, -0.2658), Size = Vector3.new(2.0842, 1.6292, 0.9917) },
+		{ Mesh = "Head_NeonCat2", Middle = Vector3.new(0, 0.3182, -0.2127), Size = Vector3.new(1.6674, 1.3033, 0.7933) },
 	},
 	Head_NightRabbit = {
-		{ Mesh = "Head_NightRabbit", Middle = Vector3.new(0, 0.3108, 0.0931), Size = Vector3.new(3.0695, 2.3238, 1.5339) },
+		{ Mesh = "Head_NightRabbit2", Middle = Vector3.new(0, 0.2983, 0.0893), Size = Vector3.new(2.9467, 2.2309, 1.4725) },
 	},
 	Head_OniSet = {
-		{ Mesh = "Head_OniSet", Middle = Vector3.new(-0.0742, 0.2, -0.1741), Size = Vector3.new(2.5309, 1.8848, 0.8963) },
+		{ Mesh = "Head_OniSet2", Middle = Vector3.new(-0.0586, 0.138, -0.1376), Size = Vector3.new(1.9994, 1.489, 0.7081) },
 	},
 	Head_PatchBunny = {
-		{ Mesh = "Head_PatchBunny", Middle = Vector3.new(0.1015, 0.208, 0.1379), Size = Vector3.new(2.8086, 2.1646, 1.7326) },
+		{ Mesh = "Head_PatchBunny2", Middle = Vector3.new(0.0913, 0.2588, 0.036), Size = Vector3.new(2.5277, 2.0514, 1.5804) },
 	},
 	Head_PawClip = {
-		{ Mesh = "Head_PawClip", Middle = Vector3.new(-0.5073, 0.3724, -0.6328), Size = Vector3.new(0.5543, 0.7074, 0.4009) },
+		{ Mesh = "Head_PawClip2", Middle = Vector3.new(-0.4012, 0.2966, -0.4879), Size = Vector3.new(0.4712, 0.6013, 0.3407) },
 	},
 	Head_PinkCatCap = {
-		{ Mesh = "Head_PinkCatCap", Middle = Vector3.new(0, 0.6465, -0.1685), Size = Vector3.new(1.5101, 1.325, 1.8621) },
+		{ Mesh = "Head_PinkCatCap2", Middle = Vector3.new(0, 0.7759, -0.3098), Size = Vector3.new(1.5101, 1.1863, 2.1046) },
 	},
 	Head_PixelPal = {
-		{ Mesh = "Head_PixelPal", Middle = Vector3.new(0.0044, 0.2725, 0.235), Size = Vector3.new(1.9289, 2.093, 2.2701) },
+		{ Mesh = "Head_PixelPal2", Middle = Vector3.new(0, 0.2375, -0.055), Size = Vector3.new(1.78, 1.895, 1.57) },
 	},
 	Head_RamHorns = {
-		{ Mesh = "Head_RamHorns", Middle = Vector3.new(0, 0.3679, 0.084), Size = Vector3.new(3.1499, 1.2986, 0.8105) },
+		{ Mesh = "Head_RamHorns2", Middle = Vector3.new(0, 0.3679, 0.084), Size = Vector3.new(2.7899, 1.2986, 0.8105) },
 	},
 	Head_SpikeCat = {
-		{ Mesh = "Head_SpikeCat", Middle = Vector3.new(0, 0.1634, 0), Size = Vector3.new(2.0776, 2.5405, 0.92) },
+		{ Mesh = "Head_SpikeCat2", Middle = Vector3.new(0, 0.1405, 0), Size = Vector3.new(1.7867, 2.1848, 0.7912) },
 	},
 	Head_StrawberryCap = {
-		{ Mesh = "Head_StrawberryCap", Middle = Vector3.new(0, 0.0967, -0.1035), Size = Vector3.new(2.5397, 2.2365, 2.006) },
+		{ Mesh = "Head_StrawberryCap2", Middle = Vector3.new(0, 0.329, -0.0953), Size = Vector3.new(2.3365, 2.0576, 1.8456) },
 	},
 	Head_SugarEars = {
-		{ Mesh = "Head_SugarEars", Middle = Vector3.new(-0.0011, 0.625, -0.345), Size = Vector3.new(1.2868, 1.0952, 0.9127) },
+		{ Mesh = "Head_SugarEars2", Middle = Vector3.new(-0.0011, 0.6647, -0.2683), Size = Vector3.new(1.2868, 1.0159, 0.7593) },
 	},
 	Head_TeddyHood = {
 		{ Mesh = "Head_TeddyHood", Middle = Vector3.new(0, 0.1827, 0.0881), Size = Vector3.new(1.8068, 2.0858, 1.5437) },
 	},
 	Head_TideBand = {
-		{ Mesh = "Head_TideBand", Middle = Vector3.new(0.0001, 0.5645, -0.09), Size = Vector3.new(1.9833, 1.3601, 0.5722) },
+		{ Mesh = "Head_TideBand2", Middle = Vector3.new(0.0001, 0.4511, -0.0783), Size = Vector3.new(1.7254, 1.1833, 0.4978) },
 	},
 	Legs_BlossomPleats = {
 		{ Mesh = "Legs_BlossomPleats2__LowerTorso", Middle = Vector3.new(0, -0.3943, 0), Size = Vector3.new(3.1619, 1.2287, 2.1671), Part = "LowerTorso" },

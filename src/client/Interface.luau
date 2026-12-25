@@ -42,7 +42,7 @@ local ZONE_BLOCK = 50
 -- Everything that is paid for makes the same sound. Rolls have their own.
 local PURCHASES = { train = true, trainTeam = true, buyUpgrade = true, buyPet = true, buySlot = true, buyMagnet = true, unlockZone = true, unlockBest = true, buyPerk = true, buyAccessory = true, buySet = true }
 -- Choices that make a small sound once the server has agreed.
-local CHOICES = { autoEquip = true, takeOffAll = true, clearTeam = true, equipBest = true, borrow = true, acceptInvite = true, invite = true, wearAccessory = true, wearSet = true, title = true, pickHero = true, useItem = true }
+local CHOICES = { autoEquip = true, takeOffAll = true, clearTeam = true, equipBest = true, borrow = true, acceptInvite = true, invite = true, wearAccessory = true, wearNothing = true, wearSet = true, title = true, pickHero = true, useItem = true }
 
 local Interface = {}
 local actions = {}

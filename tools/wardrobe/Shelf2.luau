@@ -111,36 +111,34 @@ do
 	local PINK, ROSE, PALE, MINT, SUIT, CREAM = hex("f58fb4"), hex("d9618f"), hex("fbc6d8"), hex("8df0d2"), hex("26262d"), hex("f7f4f4")
 	Clothes.Head_PixelPal = { Head = function(b)
 		local list = b.list
-		-- The screen, with a frame, a face and buttons.
-		b:box(1.42, 1.28, 1.42, C(0, 0.04, -0.06), PINK)
-		b:box(1.3, 1.14, 0.1, C(0, 0.05, -0.78), PALE)
-		b:box(1.1, 0.86, 0.06, C(0, 0.12, -0.82), hex("4fb89c"))
-		b:box(1.04, 0.8, 0.06, C(0, 0.12, -0.83), MINT)
-		for index = 0, 5 do
-			b:box(1.02, 0.012, 0.02, C(0, -0.2 + index * 0.13, -0.862), hex("a9f7e0"))
+		-- A round white helmet, close to the head.
+		b:special("helmet", C(0, 0.04, 0), CREAM, { size = V(1.52, 1.4, 1.46), round = 0.36 })
+		b:special("helmet", C(0, 0.04, 0.34), hex("e9e2e3"), { size = V(1.55, 1.43, 0.05), round = 0.37, flat = true })
+		b:special("helmet", C(0, -0.64, 0.02), hex("d9ced1"), { size = V(1.36, 0.14, 1.3), round = 0.06 })
+		-- The screen, with a frame and a face.
+		local screen = C(0, 0.06, -0.72)
+		b:special("helmet", screen, PINK, { size = V(1.24, 1.06, 0.1), round = 0.2, flat = true })
+		b:special("helmet", screen * C(0, 0, -0.035), PALE, { size = V(1.12, 0.94, 0.08), round = 0.16, flat = true })
+		b:special("helmet", screen * C(0, 0, -0.055), hex("4fb89c"), { size = V(1.02, 0.84, 0.07), round = 0.13, flat = true })
+		b:special("helmet", screen * C(0, -0.01, -0.062), MINT, { size = V(0.97, 0.79, 0.07), round = 0.11, flat = true })
+		for index = 0, 4 do
+			b:box(0.93, 0.012, 0.02, screen * C(0, -0.28 + index * 0.14, -0.092), hex("a9f7e0"))
 		end
 		for _, x in { -1, 1 } do
-			b:box(0.13, 0.32, 0.05, C(x * 0.23, 0.2, -0.865), SUIT)
-			b:box(0.06, 0.08, 0.05, C(x * 0.23 + 0.03, 0.31, -0.875), SNOW)
-			b:box(0.12, 0.05, 0.05, C(x * 0.38, 0.02, -0.865), PINK)
-			b:box(0.09, 0.045, 0.05, C(x * 0.045, -0.03, -0.865) * A(0, 0, rad(x * 38)), SUIT)
+			b:special("helmet", screen * C(x * 0.23, 0.07, -0.095), SUIT, { size = V(0.13, 0.3, 0.03), round = 0.05, flat = true })
+			b:box(0.055, 0.075, 0.03, screen * C(x * 0.23 + 0.025, 0.15, -0.105), SNOW)
+			b:special("helmet", screen * C(x * 0.38, -0.12, -0.095), PINK, { size = V(0.13, 0.06, 0.02), round = 0.028, flat = true })
+			b:box(0.09, 0.04, 0.03, screen * C(x * 0.04, -0.16, -0.098) * A(0, 0, rad(x * 34)), SUIT)
 			-- The round speakers and the ears.
-			Tailor.disc(list, 0.62, 0.2, C(x * 0.8, 0.05, -0.12) * A(0, 0, rad(90)), ROSE)
-			Tailor.disc(list, 0.46, 0.05, C(x * 0.92, 0.05, -0.12) * A(0, 0, rad(90)), MINT)
-			Tailor.disc(list, 0.3, 0.06, C(x * 0.93, 0.05, -0.12) * A(0, 0, rad(90)), SUIT)
-			local ear = C(x * 0.62, 0.95, -0.2) * A(rad(8), 0, rad(-x * 9))
-			b:box(0.27, 0.62, 0.3, ear, PINK)
-			b:box(0.15, 0.42, 0.05, ear * C(0, 0.02, -0.15), MINT)
-			b:box(0.29, 0.1, 0.32, ear * C(0, -0.2, 0), ROSE)
-			b:box(0.2, 0.06, 0.24, ear * C(0, 0.32, 0), PALE)
-			b:box(0.09, 0.05, 0.04, C(x * 0.5, -0.43, -0.83), ROSE)
+			local cup = C(x * 0.76, 0.04, 0.02) * A(0, 0, rad(90))
+			Tailor.disc(list, 0.6, 0.16, cup, ROSE)
+			Tailor.disc(list, 0.46, 0.05, cup * C(0, -x * 0.09, 0), MINT)
+			Tailor.disc(list, 0.3, 0.06, cup * C(0, -x * 0.1, 0), SUIT)
+			local ear = C(x * 0.44, 0.9, -0.08) * A(rad(6), 0, rad(-x * 9))
+			b:special("helmet", ear, PINK, { size = V(0.28, 0.56, 0.24), round = 0.1 })
+			b:special("helmet", ear * C(0, 0.02, -0.11), MINT, { size = V(0.15, 0.36, 0.05), round = 0.06, flat = true })
+			b:box(0.3, 0.08, 0.26, ear * C(0, -0.14, 0), ROSE)
 		end
-		Tailor.triangle(list, V(-0.05, -0.4, -0.84), V(0.05, -0.4, -0.84), V(0, -0.47, -0.84), 0.04, SUIT)
-		-- The white hood over it.
-		b:wrap(-0.76, 0.98, 0.27, CREAM, { shift = V(0, 0, 0.4), round = 0.34, rim = 0.26, belly = 0.06 })
-		b:folds(-0.7, 0.5, 0.3, 0.04, 4)
-		b:tube({ V(-0.86, -0.72, -0.2), V(-0.87, 0.2, -0.24), V(-0.82, 0.86, -0.36), V(-0.4, 0.97, -0.46), V(0.4, 0.97, -0.46), V(0.82, 0.86, -0.36), V(0.87, 0.2, -0.24), V(0.86, -0.72, -0.2) }, { 0.12, 0.12 }, hex("e4dede"), { sides = 8 })
-		b:tube({ V(0, 0.985, -0.3), V(0, 0.985, 0.8), V(0, 0.93, 1.1), V(0, 0.75, 1.27), V(0, 0.1, 1.33), V(0, -0.7, 1.3) }, { 0.035, 0.035 }, hex("d2cbcc"), { sides = 5 })
 	end }
 
 	Clothes.Outfit_PixelPal = {

@@ -270,17 +270,30 @@ local function drawFitting(content, state, actions, words)
 		if item then text(about, 11, Theme.Muted, UDim2.fromOffset(6, 309), UDim2.fromOffset(186, 14), { TextXAlignment = CENTER }) else nil,
 		if item then getButtons(item, state, actions, UDim2.fromOffset(16, 328), UDim2.fromOffset(166, 30)) else nil,
 	}, { Name = "Fitting", Parent = content })
-	local larger = Theme.button("Enlarge", Theme.Accent, UDim2.fromOffset(8, 8), UDim2.fromOffset(66, 22), function()
+	local larger = Theme.button("Enlarge", Theme.Accent, UDim2.fromOffset(6, 8), UDim2.fromOffset(58, 22), function()
 		Viewer.open(view)
 	end)
 	larger.Name, larger.Label.TextSize, larger.Parent = "Enlarge", 11, side
 	if next(trying) then
-		local reset = Theme.button("Reset", Theme.Off, UDim2.fromOffset(134, 8), UDim2.fromOffset(56, 22), function()
+		local reset = Theme.button("Reset", Theme.Off, UDim2.fromOffset(68, 8), UDim2.fromOffset(46, 22), function()
 			table.clear(trying)
 			picked = nil
 			actions.redraw()
 		end)
 		reset.Name, reset.Label.TextSize, reset.Parent = "ResetTry", 11, side
+	end
+	if next(looks) then
+		-- Off with everything, tried on or worn.
+		local none = Theme.button("Remove all", Theme.Danger, UDim2.fromOffset(118, 8), UDim2.fromOffset(74, 22), function()
+			table.clear(trying)
+			picked = nil
+			if next(state.accessories.worn) then
+				actions.request("wearNothing")
+			else
+				actions.redraw()
+			end
+		end)
+		none.Name, none.Label.TextSize, none.Parent = "RemoveAll", 11, side
 	end
 end
 

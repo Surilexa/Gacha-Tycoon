@@ -615,6 +615,16 @@ function Actions.wearAccessory(_, profile, id)
 	return true
 end
 
+-- Takes off every outfit piece.
+function Actions.wearNothing(_, profile)
+	local worn = profile.data.accessories.worn
+	if not next(worn) then
+		return false, "You are not wearing anything."
+	end
+	table.clear(worn)
+	return true
+end
+
 -- Takes dust for outfit pieces. Bought dust goes first: found dust can buy heroes and gear too.
 local function payForOutfit(data, price)
 	if Formulas.outfitDust(data) < price then

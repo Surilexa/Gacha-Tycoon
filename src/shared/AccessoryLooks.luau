@@ -80,6 +80,17 @@ local function around(count, radius, height, place)
 end
 
 -- Heads ---------------------------------------------------------------------------------------------------
+-- They fit a head without hair: 1.2 studs in each direction, with eyes that reach up to 0.25 above its middle. OutfitModels makes them
+-- bigger over a hairstyle.
+
+-- Makes a finished hat this much bigger and moves it up and back.
+local function settle(list, scale, up, back)
+	for _, piece in list do
+		piece.size *= scale
+		piece.at = C(V(piece.at.X, piece.at.Y, piece.at.Z) * scale + V(0, up, back or 0)) * piece.at.Rotation
+	end
+	return list
+end
 
 do -- A knitted alley cat: tabby stripes, sleepy green eyes and one tooth.
 	local hat = {}
@@ -111,7 +122,7 @@ do -- A knitted alley cat: tabby stripes, sleepy green eyes and one tooth.
 	end
 	block(hat, 0.13, 0.09, 0.07, C(0, 0.72, -0.73), PINK)
 	block(hat, 0.08, 0.1, 0.05, C(0.12, 0.56, -0.75), WHITE)
-	looks.Head_AlleyCat = hat
+	looks.Head_AlleyCat = settle(hat, 0.92, 0.15)
 end
 
 -- A pointed hat: stacked rings that lean over more and more towards the tip.
@@ -150,7 +161,7 @@ do -- Pale as moonlight, with a silver branch around it and stars hanging from t
 		block(hat, 0.13, 0.13, 0.04, drop * C(0, -length - 0.06, 0) * A(0, 0, rad(45)), STAR, { glow = true })
 	end
 	ball(hat, 0.14, C(0.68, 1.9, 0.46), STAR, { glow = true })
-	looks.Head_Frostveil = hat
+	looks.Head_Frostveil = settle(hat, 0.94, 0.16)
 end
 
 do -- Black felt with one side of the brim turned up, violet flames and orchids.
@@ -192,7 +203,7 @@ do -- Black felt with one side of the brim turned up, violet flames and orchids.
 			block(hat, 0.09, 0.03, 0.03, tilt * A(0, rad(-28 - index * 14), 0) * C(0, 0.17, -0.83) * A(rad(90), 0, 0) * at, GOLD, { shine = 0.2 })
 		end)
 	end
-	looks.Head_NightOrchid = hat
+	looks.Head_NightOrchid = settle(hat, 0.94, 0.18)
 end
 
 do -- Headphones with ears that light up.
@@ -225,7 +236,7 @@ do -- Headphones with ears that light up.
 		end
 		block(set, 0.56, 0.05, 0.22, ear * C(0, 0, 0), GOLD)
 	end
-	looks.Head_Kitty = set
+	looks.Head_Kitty = settle(set, 0.9, 0)
 end
 
 do -- A night train conductor's cap.
@@ -253,7 +264,7 @@ do -- A night train conductor's cap.
 		end
 		ball(cap, 0.09, A(0, rad(-side * 68), 0) * C(0, 0.4, -0.8), SILVER)
 	end
-	looks.Head_NightLine = cap
+	looks.Head_NightLine = settle(cap, 0.94, 0.13)
 end
 
 -- Shared pieces for the garden party hats. Turning by a positive angle goes towards the wearer's left.
@@ -304,22 +315,17 @@ do -- A puffy cap with a green frill, and a posy at one side.
 	leaf(cap, posy * C(-0.2, 0.2, 0.03) * A(0, 0, rad(-40)), 0.8, LIME)
 	blossom(cap, posy, 0.66, WHITE, YOLK)
 	blossom(cap, posy * C(0.2, -0.24, -0.02), 0.4, WHITE, YOLK)
-	looks.Head_GardenCap = cap
+	looks.Head_GardenCap = settle(cap, 0.86, 0.12)
 end
 
-do -- A cloth over the hair that falls to the neck, with a bow in front.
+do -- A cloth over the top of the hair, with a bow in front.
 	local scarf = {}
 	dome(scarf, C(0, 0.36, 0.04), 1.6, 0.56, 6, CREAM)
-	for index = 0, 12 do -- the fall, round the back from one ear to the other
-		local turn = A(0, rad(84 + index * 16), 0)
-		block(scarf, 0.46, 0.74, 0.07, turn * C(0, 0.06, -0.86) * A(rad(-9), 0, 0), if index % 3 == 1 then CREAM:Lerp(LIME, 0.12) else CREAM)
-		block(scarf, 0.47, 0.12, 0.08, turn * C(0, -0.32, -0.92) * A(rad(-9), 0, 0), LIME)
-	end
-	for index = -5, 5 do -- the hem over the forehead
-		block(scarf, 0.27, 0.1, 0.07, A(0, rad(index * 15), 0) * C(0, 0.4, -0.81), LIME)
+	for index = 0, 23 do -- the hem all around
+		block(scarf, 0.24, 0.12, 0.07, A(0, rad(index * 15), 0) * C(0, 0.41, -0.81), if index % 2 == 0 then LIME else FERN)
 	end
 	bow(scarf, C(0, 0.68, -0.8) * A(rad(14), 0, 0), 1, LIME, FERN)
-	looks.Head_RibbonScarf = scarf
+	looks.Head_RibbonScarf = settle(scarf, 0.9, 0.02)
 end
 
 do -- Two cloths sewn together, with cat ears, and a star on a string.
@@ -357,7 +363,7 @@ do -- Two cloths sewn together, with cat ears, and a star on a string.
 	for turn = 0, 1 do
 		block(scarf, 0.2, 0.2, 0.06, string * C(0, -0.74, 0) * A(0, 0, rad(turn * 45)), YOLK, { glow = true })
 	end
-	looks.Head_PatchKitty = scarf
+	looks.Head_PatchKitty = settle(scarf, 0.92, 0.05)
 end
 
 -- An ear that hangs down: a row of blocks that follows points of { x, y, width, depth }.
@@ -387,7 +393,7 @@ do -- A plush pup that has dozed off on someone's head, with a sprout growing ou
 	end
 	plate(pup, 0.11, 0.06, C(0, 0.63, -0.92), PLUM)
 	block(pup, 0.05, 0.24, 0.05, C(0, 1.28, 0), FERN)
-	looks.Head_SleepyPup = pup
+	looks.Head_SleepyPup = settle(pup, 0.88, 0.13)
 end
 
 do -- Long ears that hang to the shoulders, on a soft band with daisies.
@@ -404,12 +410,12 @@ do -- Long ears that hang to the shoulders, on a soft band with daisies.
 	blossom(ears, C(-0.52, 0.72, -0.34) * A(0, rad(24), 0), 0.72, WHITE, LIME)
 	blossom(ears, C(-0.76, 0.3, -0.36) * A(0, rad(34), 0), 0.56, WHITE, YOLK)
 	leaf(ears, C(-0.86, 0.62, -0.26) * A(0, rad(34), rad(-50)), 0.8, FERN)
-	looks.Head_DaisyLop = ears
+	looks.Head_DaisyLop = settle(ears, 0.84, 0)
 end
 
 do -- A wide brim, striped like a melon and turned up in front, under a dark crown.
 	local hat = {}
-	local tilt = C(0, 0.6, 0.12) * A(rad(20), 0, rad(6))
+	local tilt = C(0, 0.4, 0.04) * A(rad(7), 0, rad(4))
 	disc(hat, 2.7, 0.08, tilt, LIME)
 	around(24, 1.38, 0.03, function(at, index)
 		block(hat, 0.38, 0.09, 0.3, tilt * at * A(rad(-12), 0, 0), if index % 2 == 0 then LIME else FERN)
@@ -427,7 +433,7 @@ end
 
 do -- A little topper worn at an angle, with lace, a rosette and a ribbon.
 	local hat = {}
-	local tilt = C(-0.34, 0.76, -0.2) * A(rad(12), 0, rad(24))
+	local tilt = C(-0.2, 0.6, -0.06) * A(rad(5), 0, rad(13))
 	disc(hat, 1.36, 0.07, tilt, LIME)
 	disc(hat, 1.44, 0.05, tilt * C(0, 0.02, 0), FERN)
 	for index, across in { 0.72, 0.75, 0.79, 0.84, 0.9 } do
@@ -514,7 +520,7 @@ end
 
 do -- A wide sun hat, blue above and the colour of sand below.
 	local hat = {}
-	local tilt = C(0, 0.52, 0.06) * A(rad(13), 0, rad(4))
+	local tilt = C(0, 0.4, 0.04) * A(rad(7), 0, rad(3))
 	disc(hat, 3, 0.06, tilt * C(0, 0.03, 0), SLATE)
 	disc(hat, 2.94, 0.06, tilt * C(0, -0.03, 0), SAND)
 	around(26, 1.6, 0, function(at, index)
@@ -559,17 +565,13 @@ end
 do -- A big satin bow at the back of the head, with long loose ends.
 	local tie = {}
 	local SATIN, FOLD, KNOT = hex("ff9fcb"), hex("f5c1dc"), hex("e2699f")
-	local at = C(0, 0.42, 0.7) * A(0, rad(180), 0)
+	local at = C(0, 0.4, 0.62) * A(0, rad(180), 0)
 	bow(tie, at, 1.8, SATIN, KNOT)
 	bow(tie, at * C(0, 0.02, -0.12), 1.15, FOLD, KNOT)
 	for _, side in { -1, 1 } do
 		for step = 0, 4 do -- the ends sway outwards on their way down
 			block(tie, 0.24, 0.32, 0.05, at * C(side * (0.22 + step * 0.1 + math.sin(step) * 0.05), -0.42 - step * 0.27, -0.03 + step * 0.02) * A(0, 0, rad(side * (24 - step * 5))), if step == 4 then FOLD else SATIN)
 		end
-	end
-	block(tie, 1.3, 0.08, 0.06, C(0, 0.46, -0.6), SATIN)
-	for _, side in { -1, 1 } do -- the band that holds it
-		block(tie, 0.06, 0.08, 1.24, C(side * 0.64, 0.46, 0), SATIN)
 	end
 	looks.Head_SatinBow = tie
 end
@@ -821,6 +823,15 @@ do -- A round owlet with bat ears that sits on the fist.
 	block(owl, 0.1, 0.14, 0.14, C(0, 1.0, -0.42) * A(rad(20), 0, 0), BEAK)
 	block(owl, 0.36, 0.08, 0.4, C(0, 0.34, 0.5) * A(rad(-34), 0, 0), DARK)
 	looks.Hand_NightOwlet = owl
+end
+
+do -- The strap that the bunny satchel hangs from the belt with. The bag itself is a mesh.
+	local strap = {}
+	for _, side in { -1, 1 } do
+		block(strap, 0.07, 0.46, 0.05, C(side * 0.1, 0.37, 0.2) * A(0, 0, rad(-side * 4)), hex("e070aa"))
+	end
+	block(strap, 0.34, 0.09, 0.07, C(0, 0.6, 0.2), hex("d59a2e"), { shine = 0.15 })
+	looks.Hand_SugarSatchel = strap
 end
 
 -- Backs ---------------------------------------------------------------------------------------------------

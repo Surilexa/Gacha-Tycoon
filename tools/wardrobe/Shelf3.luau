@@ -390,42 +390,103 @@ do
 		end,
 	}
 
+	-- A tall staff of pale violet wood that floats beside the player. The top is a pointed frame around rings and a crystal, between two
+	-- vines with blue leaves and butterflies. Measured from its middle.
 	Clothes.Hand_LotusStaff = { Hand = function(b)
-		local list, WOOD = b.list, hex("8f8098")
-		b:tube({ V(0, -1.9, 0), V(0, 2.1, 0) }, { 0.13, 0.11 }, WOOD, { sides = 8, tip = "cut" })
-		for index = 0, 5 do
-			Tailor.disc(list, 0.2, 0.06, C(0, -1.3 + index * 0.62, 0), if index % 2 == 0 then GILT else WOOD)
+		local list, WOOD, BARK, LEAF = b.list, hex("9c8ba3"), hex("b7a5b8"), hex("8fc4f7")
+		local TOP = 1.85 -- the middle of the rings
+		local function line(points, from, to, color, steps)
+			b:tube(points, { from, to }, color or WOOD, { sides = 7, steps = steps or 3, tip = "cut" })
 		end
-		local spiral = {}
-		for index = 0, 24 do
-			table.insert(spiral, V(math.sin(index * 0.9) * 0.1, 0.7 + index * 0.06, math.cos(index * 0.9) * 0.1))
+		local function leaf(at, long, color)
+			local w = long * 0.42
+			Tailor.special(list, "shape", at, color or LEAF, { points = { 0, long, w * 0.7, long * 0.62, w * 0.8, long * 0.32, 0, 0, -w * 0.8, long * 0.32, -w * 0.7, long * 0.62 }, deep = 0.05, bevel = 0.03, back = true, edge = light(color or LEAF, 0.35) })
 		end
-		b:tube(spiral, { 0.045, 0.045 }, GILT, { sides = 5, steps = 2 })
-		-- The ring with its crystal, leaves and butterflies.
-		local ringed, inner = {}, {}
-		for index = 0, 16 do
-			local angle = rad(-150 + index * 300 / 16)
-			table.insert(ringed, V(math.sin(angle) * 0.72, 2.85 + math.cos(angle) * 0.72, 0))
-			table.insert(inner, V(math.sin(angle) * 0.4, 2.85 + math.cos(angle) * 0.62, 0))
-		end
-		b:tube(ringed, { 0.05, 0.12, 0.12, 0.05 }, WOOD, { sides = 7, steps = 2 })
-		b:tube(inner, { 0.04, 0.09, 0.09, 0.04 }, GILT, { sides = 7, steps = 2 })
-		b:tube({ V(0, 2.0, 0), V(0, 2.4, 0) }, { 0.2, 0.08 }, WOOD, { sides = 8 })
-		b:tube({ V(0, 3.4, 0), V(0, 3.75, 0), V(0, 4.1, 0) }, { 0.06, 0.18, 0.03 }, WOOD, { sides = 8 })
-		for _, turn in { 0, 90 } do
-			Tailor.special(list, "shape", C(0, 2.85, 0) * A(0, rad(turn), 0), ICE, { points = { 0, 0.42, 0.24, 0.1, 0.24, -0.1, 0, -0.42, -0.24, -0.1, -0.24, 0.1 }, deep = 0.2, bevel = 0.09, back = true, edge = light(ICE, 0.5) })
-		end
-		for index = 1, 15, 2 do
-			local angle = rad(-150 + index * 300 / 16)
-			Tailor.special(list, "shape", C(math.sin(angle) * 0.86, 2.85 + math.cos(angle) * 0.86, 0) * A(0, 0, -angle + rad(if index % 4 == 1 then 40 else -40)), GILT, { points = { 0, 0.2, 0.07, 0.04, 0, -0.1, -0.07, 0.04 }, deep = 0.05, back = true })
-		end
-		for _, spot in { { -0.95, 3.45, 24 }, { 0.98, 3.2, -20 }, { -0.7, 2.1, 10 }, { 0.3, -1.0, -14 } } do
+		local function butterfly(at, size)
 			for _, side in { -1, 1 } do
-				Tailor.special(list, "shape", C(spot[1], spot[2], -0.06) * A(0, rad(side * 24), rad(spot[3])), ICE, { points = { 0, -0.02, side * 0.2, 0.18, side * 0.24, 0.04, side * 0.12, -0.03, side * 0.17, -0.15, side * 0.05, -0.14 }, deep = 0.03, back = true, edge = SNOW })
+				local wing = at * A(0, rad(side * 26), 0)
+				leaf(wing * A(0, 0, rad(-side * 38)), 0.34 * size)
+				leaf(wing * A(0, 0, rad(-side * 92)), 0.22 * size, hex("6fb0f0"))
 			end
-			b:box(0.03, 0.2, 0.04, C(spot[1], spot[2], -0.06) * A(0, 0, rad(spot[3])), hex("4a6fb0"))
+			b:tube({ (at * C(0, -0.09 * size, 0)).Position, (at * C(0, 0.12 * size, 0)).Position }, { 0.025 * size, 0.02 * size }, hex("5b8fd6"), { sides = 6 })
 		end
-		Tailor.special(list, "shape", C(0, -2.15, 0), ICE, { points = { 0, 0.3, 0.12, 0.1, 0, -0.4, -0.12, 0.1 }, deep = 0.14, bevel = 0.06, back = true, edge = light(ICE, 0.5) })
+		-- The shaft with its rings, and a vine that winds loosely around the upper end.
+		b:tube({ V(0, -2.45, 0), V(0, 1.05, 0) }, { 0.075, 0.085 }, WOOD, { sides = 10, tip = "cut" })
+		b:tube({ V(0, 0.35, 0), V(0, 0.75, 0), V(0, 1.12, 0) }, { 0.09, 0.13, 0.16 }, WOOD, { sides = 10, tip = "cut" })
+		for _, ring in { { 1.12, 0.36 }, { 1.02, 0.4 }, { 0.34, 0.26 }, { 0.24, 0.24 }, { -0.35, 0.21 }, { -2.0, 0.21 } } do
+			Tailor.disc(list, ring[2], 0.055, C(0, ring[1], 0), BARK)
+		end
+		local coil = {}
+		for index = 0, 34 do
+			local turn, down = index * 0.58, index / 34
+			local wide = 0.15 + 0.12 * math.sin(down * math.pi) ^ 2 * (0.6 + 0.4 * math.sin(turn * 0.5))
+			table.insert(coil, V(math.sin(turn) * wide, 0.95 - down * 1.15, math.cos(turn) * wide))
+		end
+		line(coil, 0.045, 0.025, BARK, 2)
+		-- The pointed frame, two lines on each side, with rings and spokes inside.
+		for _, side in { -1, 1 } do
+			local outer, inner = {}, {}
+			for _, spot in { { 0.05, 1.1 }, { 0.12, 1.22 }, { 0.33, 1.4 }, { 0.51, 1.72 }, { 0.5, 2.05 }, { 0.32, 2.34 }, { 0.11, 2.56 }, { 0.04, 2.74 } } do
+				table.insert(outer, V(side * spot[1], spot[2], 0))
+				table.insert(inner, V(side * spot[1] * 0.8, TOP + (spot[2] - TOP) * 0.84, 0))
+			end
+			line(outer, 0.055, 0.05, BARK)
+			line(inner, 0.026, 0.024)
+		end
+		for _, ring in { { 0.34, 0.03 }, { 0.255, 0.026 } } do
+			local round = {}
+			for index = 0, 24 do
+				table.insert(round, V(math.sin(rad(index * 15)) * ring[1], TOP + math.cos(rad(index * 15)) * ring[1], 0))
+			end
+			line(round, ring[2], ring[2], if ring[1] > 0.3 then WOOD else BARK, 1)
+		end
+		for _, turn in { 0, 58, 90, 122, 180, 238, 270, 302 } do
+			local far = if turn % 180 == 0 then 0.8 elseif turn % 180 == 90 then 0.5 else 0.46
+			line({ V(math.sin(rad(turn)) * 0.25, TOP + math.cos(rad(turn)) * 0.25, 0), V(math.sin(rad(turn)) * far, TOP + math.cos(rad(turn)) * far, 0) }, 0.02, 0.02, WOOD, 1)
+		end
+		for _, turn in { 0, 60, 120 } do
+			Tailor.special(list, "shape", C(0, TOP, 0) * A(0, rad(turn), 0), hex("7fdcf7"), { points = { 0, 0.27, 0.17, 0.12, 0.17, -0.12, 0, -0.27, -0.17, -0.12, -0.17, 0.12 }, deep = 0.16, bevel = 0.08, back = true, edge = hex("c8f4ff") })
+		end
+		-- The point on top.
+		b:tube({ V(0, 2.66, 0), V(0, 2.86, 0), V(0, 3.12, 0), V(0, 3.24, 0) }, { 0.06, 0.16, 0.055, 0.04 }, BARK, { sides = 8, tip = "cut" })
+		Tailor.disc(list, 0.2, 0.04, C(0, 3.2, 0), WOOD)
+		b:tube({ V(0, 3.2, 0), V(0, 3.38, 0), V(0, 3.62, 0) }, { 0.04, 0.085, 0.012 }, BARK, { sides = 8, tip = "cut" })
+		-- Two vines around it.
+		local vines = {
+			{ { 0, 0.98 }, { -0.36, 1.02 }, { -0.74, 1.32 }, { -0.94, 1.8 }, { -0.88, 2.34 }, { -0.62, 2.7 }, { -0.24, 2.84 } },
+			{ { 0, 0.82 }, { 0.42, 0.9 }, { 0.8, 1.2 }, { 0.98, 1.66 }, { 0.96, 2.14 }, { 0.72, 2.52 } },
+		}
+		for number, vine in vines do
+			local path = {}
+			for _, spot in vine do
+				table.insert(path, V(spot[1], spot[2], 0))
+			end
+			line(path, 0.06, 0.018, BARK, 4)
+			-- Leaves in pairs of a big and a small one, on the outside and the inside by turns.
+			for index = 2, #vine - 1 do
+				local from, to = vine[index], vine[index + 1]
+				local along = math.atan2(to[2] - from[2], to[1] - from[1]) - math.pi / 2
+				for step = 0, 2 do
+					local part = 0.1 + step * 0.32
+					local side = if step % 2 == 0 then 1 else -1
+					leaf(C(from[1] + (to[1] - from[1]) * part, from[2] + (to[2] - from[2]) * part, (step - 1) * 0.02) * A(0, 0, along + rad(side * 48)), if step == 1 then 0.17 else 0.23, if (index + step) % 3 == 0 then hex("b9a9c4") else nil)
+				end
+			end
+			local side = if number == 1 then -1 else 1
+			local low = if number == 1 then 1.05 else 0.93
+			line({ V(side * 0.36, low, 0), V(side * 0.52, low - 0.14, 0.03), V(side * 0.54, low - 0.32, 0.03), V(side * 0.42, low - 0.4, 0.02), V(side * 0.35, low - 0.33, 0) }, 0.042, 0.014, BARK)
+		end
+		butterfly(C(-0.72, 3.0, 0) * A(0, 0, rad(16)), 1.15)
+		butterfly(C(0.8, 2.78, 0) * A(0, 0, rad(-14)), 1.05)
+		-- The foot: two hooks, leaves and a long blade of ice.
+		b:tube({ V(0, -2.35, 0), V(0, -2.55, 0), V(0, -2.85, 0) }, { 0.08, 0.13, 0.05 }, WOOD, { sides = 8, tip = "cut" })
+		for _, side in { -1, 1 } do
+			line({ V(side * 0.05, -2.3, 0), V(side * 0.24, -2.42, 0), V(side * 0.27, -2.64, 0), V(side * 0.15, -2.8, 0) }, 0.045, 0.014, BARK)
+			leaf(C(side * 0.08, -2.14, 0) * A(0, 0, rad(-side * 40)), 0.26)
+			leaf(C(side * 0.2, -2.36, 0.02) * A(0, 0, rad(-side * 78)), 0.2)
+			leaf(C(side * 0.05, -1.95, 0) * A(0, 0, rad(-side * 28)), 0.18, hex("b9a9c4"))
+			Tailor.special(list, "shape", C(0, -2.72, 0) * A(0, rad(side * 45), 0), hex("7fdcf7"), { points = { 0, 0.1, 0.11, -0.08, 0.06, -0.4, 0, -0.68, -0.06, -0.4, -0.11, -0.08 }, deep = 0.1, bevel = 0.05, back = true, edge = hex("c8f4ff") })
+		end
 	end }
 end
 
@@ -567,7 +628,7 @@ do
 	end
 	Clothes.Head_PatchBunny = { Head = function(b)
 		local list = b.list
-		local at = C(0, 0.42, 0.16) * A(rad(-14), 0, 0)
+		local at = C(0, 0.42, 0.04)
 		Tailor.special(list, "dome", at, MILK, { across = 1.74, tall = 0.62, band = 0.1, power = 2.3, parts = false })
 		Tailor.disc(list, 1.44, 0.14, at * C(0, -0.03, 0), SOFT)
 		for index = 0, 17 do
@@ -587,7 +648,7 @@ do
 		end
 		Tailor.bow(list, C(1.2, -0.1, -0.3), 0.56, ROSE, WINE, 0.8)
 		-- A tiny bunny in front, with a button eye.
-		local pal = C(-0.42, 0.84, -0.5) * A(rad(20), rad(16), rad(6))
+		local pal = C(-0.44, 0.94, -0.46) * A(rad(12), rad(16), rad(6))
 		Tailor.ball(list, 0.36, pal, MILK)
 		for _, x in { -1, 1 } do
 			b:tube({ (pal * C(x * 0.08, 0.14, 0)).Position, (pal * C(x * 0.12, 0.42, 0.02)).Position }, { 0.1, 0.1 }, MILK, { sides = 8 })
@@ -595,7 +656,7 @@ do
 		end
 		Tailor.plate(list, 0.045, 0.03, pal * C(0, -0.04, -0.185), ROSE)
 		b:box(0.3, 0.1, 0.24, pal * C(0.12, 0.14, -0.02) * A(0, 0, rad(-20)), STONE)
-		Tailor.bow(list, C(-0.72, 0.52, -0.52) * A(0, rad(40), 0), 0.34, WINE, ROSE)
+		Tailor.bow(list, C(-0.66, 0.6, -0.62) * A(0, rad(44), 0), 0.34, WINE, ROSE)
 	end }
 
 	local KNIT = { pattern = { "knit", 0.085 } }

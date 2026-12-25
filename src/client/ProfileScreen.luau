@@ -153,7 +153,7 @@ local function drawCard(content, shown, top, actions)
 	-- Left: the character, and what it wears.
 	frame(Theme.Night, UDim2.fromOffset(0, top), UDim2.fromOffset(224, 406 - top), {
 		Theme.corner(14),
-		Theme.character(shown.id, Formulas.looks(shown), UDim2.new(), UDim2.new(1, 0, 1, -100)),
+		Theme.character(shown.id, Formulas.looks(shown), UDim2.new(), UDim2.new(1, 0, 1, -100), "small"),
 	}, { Parent = content })
 	for index, slot in GameConfig.AccessorySlots do
 		local id = shown.accessories.worn[slot.Name]

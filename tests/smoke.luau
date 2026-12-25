@@ -1923,13 +1923,28 @@ do -- Crit damage, cooldown and slots with two kinds.
 		local entry; for _, e in meshPieces.Outfit_SugarPuff do if e.Mesh == "Outfit_SugarPuff2__RightUpperArm" then entry = e end end
 		check(#dummy.Outfit:GetChildren() > 12 and sleeve and math.abs(sleeve.Size.X - entry.Size.X) < 1e-3 and math.abs(sleeve.CFrame.X - 5 - entry.Middle.X) < 1e-3 and (folder:FindFirstChild("GG_Sets") or sleeve.CFrame.LookVector.Z < -0.99), "an imported set is turned the right way and fits: " .. #dummy.Outfit:GetChildren())
 		for _, name in { "LeftUpperArm", "RightUpperArm" } do local worn = 0; for _, part in dummy.Outfit:GetChildren() do if part:FindFirstChildOfClass("Weld") and part.Weld.Part0 == dummy[name] then worn += 1; check(part.Name:find(name, 1, true), part.Name .. " is on the " .. name) end end; check(worn == 1, "one sleeve for each arm") end
+		local bob = meshPieces.Hair_CottonBob[1].Mesh
 		models.dress(dummy, { Hair = "Hair_CottonBob", Head = "Head_AlleyCat" })
-		check(dummy.UpperTorso.Transparency == 0 and dummy.Outfit:FindFirstChild("Hair_CottonBob2") and dummy.Outfit:FindFirstChild("Hair_CottonBob2__Top").Size.Y < 0.5, "a hat presses the hair flat, and leaves no bald spot")
+		check(dummy.UpperTorso.Transparency == 0 and dummy.Outfit:FindFirstChild(bob) and dummy.Outfit:FindFirstChild(bob .. "__Top").Size.Y < 0.5, "a hat presses the hair flat, and leaves no bald spot")
 		local bare = roblox.Instance.new("Model"); dummy.Head:Clone().Parent = bare; models.dress(bare, { Head = "Head_MoonBeret" }); local alone = bare.Outfit.Head_MoonBeret.Size.X
-		models.dress(bare, { Head = "Head_MoonBeret", Hair = "Hair_CottonBob" }); check(bare.Outfit.Head_MoonBeret.Size.X > alone * 1.15 and bare.Outfit.Hair_CottonBob2__Top.Size.Y < 0.5, "a cap grows over the hair")
+		models.dress(bare, { Head = "Head_MoonBeret", Hair = "Hair_CottonBob" }); check(bare.Outfit.Head_MoonBeret.Size.X > alone * 1.15 and bare.Outfit[bob .. "__Top"].Size.Y < 0.5, "a cap grows over the hair")
 		models.dress(dummy, { Hair = "Hair_CottonBob", Head = "Head_NightBat" })
-		check(not dummy.Outfit:FindFirstChild("Hair_CottonBob2"), "a hood hides it")
-		models.dress(dummy, { Hair = "Hair_CottonBob", Head = "Head_TeddyHood" }); check(not dummy.Outfit:FindFirstChild("Hair_CottonBob2") and dummy.Outfit:FindFirstChild("Head_TeddyHood"), "so does a new one")
+		check(not dummy.Outfit:FindFirstChild(bob), "a hood hides it")
+		models.dress(dummy, { Hair = "Hair_CottonBob", Head = "Head_TeddyHood" }); check(not dummy.Outfit:FindFirstChild(bob) and dummy.Outfit:FindFirstChild("Head_TeddyHood"), "so does a new one")
+		-- What is for the hand floats beside the body or hangs from the hip, and what is for the back is there once.
+		local root = dummy:FindFirstChild("HumanoidRootPart") or dummy.UpperTorso:Clone(); root.Name = "HumanoidRootPart"; root.Parent = dummy
+		for _, id in { "Hand_LotusStaff", "Hand_LaceParasol", "Hand_DrakeBlade" } do
+			models.dress(dummy, { Hand = id }); local floater = dummy.Outfit:FindFirstChild("Floater")
+			check(floater and floater.Weld.Part0 == root and floater:GetAttribute("Rest"), id .. " floats beside the player")
+		end
+		models.dress(dummy, { Hand = "Hand_SugarSatchel" }); check(#dummy.Outfit:GetChildren() > 1 and not dummy.Outfit:FindFirstChild("Floater"), "the satchel hangs from the hip")
+		for id, list in meshPieces do
+			if F.getAccessory(id).Slot == "Back" then
+				models.dress(dummy, { Back = id }); local seen, twice = {}, nil
+				for _, part in dummy.Outfit:GetChildren() do twice = twice or part.Name:match("^Back_") and seen[part.Name] and part.Name; seen[part.Name] = true end
+				check(not twice, id .. " is worn once, not twice: " .. tostring(twice))
+			end
+		end
 		-- Without the import nothing of this is offered.
 		local empty = luau.load(game:GetService("ReplicatedStorage").Shared.OutfitLibrary.Source, { environment = { game = { GetService = function() return roblox.Instance.new("Folder") end }, workspace = env.workspace, script = { Parent = {} }, require = function() return meshPieces end, CFrame = CFrame, Vector3 = Vector3, Instance = Instance }, injectGlobals = true })()
 		check(empty.ready("Head_Kitty") and not empty.ready("Hair_CottonBob"), "pieces that were not imported are left out")
@@ -2388,7 +2403,9 @@ for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop",
 			local to = view.CFrame.Position; check((from - to).Magnitude > 20 and math.abs(from.Y - to.Y) < 1e-3, "half a turn by dragging: " .. (from - to).Magnitude)
 			input.InputEnded:Fire({ UserInputType = types.MouseButton1, SimPosition = Vector3.new(386, 100, 0) }); task.wait(0.05)
 			input.InputChanged:Fire({ UserInputType = types.MouseMovement, SimPosition = Vector3.new(100, 100, 0) }); task.wait(0.05); frame()
-			check((view.CFrame.Position - to).Magnitude < 1e-3, "it stays there once let go")
+			check((view.CFrame.Position - to).Magnitude < 1e-3, "it stays there once let go"); for _ = 1, 40 do frame() end; check((view.CFrame.Position - to).Magnitude < 1e-3, "and never turns by itself")
+			check(inside.Fitting.Character.Spin:FindFirstChild("Arrows"), "round arrows show that it turns"); loaded[game:GetService("StarterPlayer").StarterPlayerScripts.Client.Spin:GetFullName()].turn(1); for _ = 1, 20 do task.wait(0.05); frame() end
+			check(math.abs((view.CFrame.Position - to).Magnitude - 2 * 13.4 * math.sin(math.rad(22.5))) < 0.4, "a press on an arrow turns it by 45 degrees: " .. (view.CFrame.Position - to).Magnitude)
 			bag(inside.Shelves.SnowOni.TryOn).Activated:Fire(); task.wait(0.1); press("Enlarge"); local viewer = gui.Viewer; snapshot("ShopLarge")
 			check(viewer.Visible and viewer.Top.Title.Text == "Snow Oni" and viewer.Bottom.Offer:FindFirstChild("Get", true), "the enlarged view sells what it shows")
 			frame(); local large = viewer.Stage.Character:FindFirstChildWhichIsA("Camera");
@@ -2397,7 +2414,8 @@ for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop",
 		end
 		data.dust = 9000; data.accessories = { owned = { Hair_CottonBob = true }, worn = {} }; act("devStat", { stat = "zone", step = 0 }); task.wait(0.1)
 		bag(inside.Shelves.SugarBunny.TryOn).Activated:Fire(); task.wait(0.1); snapshot("ShopSetTry"); check(inside.Fitting.Trying.Text == "Sugar Bunny" and data.accessories.worn.Outfit == nil, "a whole set is tried on")
-		bag(inside.Shelves.SugarBunny:FindFirstChild("Get", true)).Activated:Fire(); task.wait(0.2); check(data.accessories.worn.Outfit == "Outfit_SugarPuff" and inside.Shelves.SugarBunny:FindFirstChild("Owned", true).Text == "7 / 7 pieces", "and bought"); press("ResetTry")
+			press("RemoveAll"); check(inside.Fitting:FindFirstChild("ResetTry") == nil and inside.Fitting:FindFirstChild("RemoveAll") == nil, "everything comes off that was tried on")
+		bag(inside.Shelves.SugarBunny:FindFirstChild("Get", true)).Activated:Fire(); task.wait(0.2); check(data.accessories.worn.Outfit == "Outfit_SugarPuff" and inside.Shelves.SugarBunny:FindFirstChild("Owned", true).Text == "7 / 7 pieces", "and bought"); press("RemoveAll"); task.wait(0.2); check(next(data.accessories.worn) == nil and inside.Fitting:FindFirstChild("RemoveAll") == nil and data.accessories.owned.Outfit_SugarPuff, "and everything that was worn")
 		press("AccessoriesHair"); snapshot("ShopHair"); check(inside.Shelves:FindFirstChild("Hair_FrostWolf") and inside.Shelves.Hair_FrostWolf:FindFirstChild("Buy", true), "hairstyles are sold by themselves")
 		press("AccessoriesOutfit"); snapshot("ShopBody")
 		local id; for _, cell in inside.Shelves:GetChildren() do if cell:FindFirstChild("TryOn") then id = cell.Name break end end

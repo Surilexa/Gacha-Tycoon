@@ -1,10 +1,12 @@
-"""Builds every hairstyle and all clothes and packs them for Studio's 3D importer.
+"""Builds hairstyles and clothes and packs them for Studio's 3D importer.
 
-python3 tools/wardrobe/export.py
+python3 tools/wardrobe/export.py            what is listed in REMADE, and all hair
+python3 tools/wardrobe/export.py --all      every piece of clothing too
 
-Writes assets/GG_Hair1.glb, assets/GG_Clothes1.glb and so on, each small enough for the importer, and src/shared/OutfitMeshes.luau, which tells
-the game which meshes make up which piece and where they sit. first.luau lists the pieces of the first import. Those that were not made
-again are still in use, and the others got new names for their meshes. Needs lune, numpy, scipy and Pillow."""
+Writes assets/GG_NEW_Hair1.glb, assets/GG_NEW_Hats1.glb and so on, each small enough for the importer, and src/shared/OutfitMeshes.luau,
+which tells the game which meshes make up which piece and where they sit. placed.luau lists the pieces that are in the place already: they stay
+in use, and the meshes of a piece that is made again get the next number behind their name. After an import, copy OutfitMeshes.luau over
+placed.luau. Needs lune, numpy, scipy and Pillow."""
 import glob
 import os
 import re
@@ -18,15 +20,22 @@ sys.dont_write_bytecode = True
 import numpy as np
 
 import build
-import hair
-import hair2
+import hair3
 import kit
 import rig
+import sets
 
 HAT_LINE = 0.4  # hair above this height, from the middle of the head, is a mesh of its own, because hats press it flat
 MOST = 20000  # triangles that the importer takes in one mesh
-STYLES = hair.ALL + hair2.ALL
-ROOM = 17.5e6  # bytes in one file
+STYLES = [getattr(hair3, name) for name in hair3.NAMES]  # hair2.wild_tail is in the place as it is
+ROOM = 16.5e6  # bytes in one file
+# Where headpieces sit on a head without hair: how much bigger than they were made, and moved by how much.
+FITS = {
+    "Head_BlossomPin": (0.82, (0.06, 0.02, 0.05)), "Head_PawClip": (0.85, (0.03, -0.02, 0.05)), "Head_NeonCat": (0.8, (0, 0.02, 0)), "Head_OniSet": (0.79, (0, -0.02, 0)),
+    "Head_SpikeCat": (0.86, (0, 0.0, 0)), "Head_TideBand": (0.87, (0, -0.04, 0)), "Head_KittyTrapper": (0.93, (0, 0.26, 0)), "Head_StrawberryCap": (0.92, (0, 0.24, 0)),
+    "Head_PatchBunny": (0.9, (0, 0.02, 0)), "Head_NightRabbit": (0.96, (0, 0, 0)),
+}
+REMADE = list(FITS) + ["Head_PinkCatCap", "Head_PixelPal", "Head_SugarEars", "Head_RamHorns", "Hand_LotusStaff"]
 CORNER = {"UpperTorso": (0, -1.4), "LowerTorso": (0, -2.4), "UpperArm": (1.5, -1.1), "LowerArm": (1.5, -1.95), "Hand": (1.5, -2.55), "UpperLeg": (0.5, -3.05), "LowerLeg": (0.5, -3.9), "Foot": (0.5, -4.6)}
 
 
@@ -59,7 +68,16 @@ def hairstyle(style):
 
 
 def clothes(job):
-    return build.build(*job)
+    """A piece from the shelves, or one of the older ones that are written in Python."""
+    name, design = job
+    if design:
+        meshes = build.build(name, design)
+    else:
+        meshes = kit.finish(getattr(sets, re.sub(r"(?<!^)([A-Z])", r"_\1", name.replace("_", "")).lower())(), limit=512)
+    size, move = FITS.get(name, (1, (0, 0, 0)))
+    for m in meshes:
+        m["v"] = m["v"] * size + np.array(move)
+    return meshes
 
 
 def make(job):
@@ -103,20 +121,22 @@ def listed(mesh):
 
 
 def main():
-    with open(os.path.join(HERE, "first.luau")) as file:
-        first = dict(re.findall(r"^\t(\w+) = \{\n(.*?)^\t\},\n", file.read(), re.S | re.M))
+    with open(os.path.join(HERE, "placed.luau")) as file:
+        placed = dict(re.findall(r"^\t(\w+) = \{\n(.*?)^\t\},\n", file.read(), re.S | re.M))
     designs = build.designs(*sorted(name[:-5] for name in map(os.path.basename, glob.glob(os.path.join(HERE, "Shelf*.luau")))))
-    jobs = [("hair", index) for index in range(len(STYLES))] + [("clothes", item) for item in designs.items()]
+    wanted = sorted(set(REMADE) | (set(designs) if "--all" in sys.argv else set()))
+    jobs = [("hair", index) for index in range(len(STYLES))] + [("clothes", (name, designs.get(name))) for name in wanted]
     with Pool(4) as pool:
         pieces = pool.map(make, jobs, chunksize=1)
     lines, files = {}, []
     for (kind, _), (size, meshes) in zip(jobs, pieces):
         name = meshes[0]["name"].split("__")[0]
-        if name in first:  # a new name, so that the game can tell it from the first one
+        if name in placed:  # the next number, so that the game can tell it from the one before
+            number = int(re.search(r'Mesh = "%s(\d*)[_"]' % name, placed[name]).group(1) or 1) + 1
             for m in meshes:
-                m["name"] = name + "2" + m["name"][len(name):]
+                m["name"] = "%s%d%s" % (name, number, m["name"][len(name):])
         lines[name] = "\t%s = {\n%s\t},\n" % (name, "".join(listed(m) for m in meshes))
-        title = "GG_Hair" if kind == "hair" else "GG_Clothes"
+        title = "GG_NEW_Hair" if kind == "hair" else "GG_NEW_Hats"
         spot = next((file for file in files if file[0] == title and file[1] + size < ROOM), None)
         if not spot:
             spot = [title, 0, [], 0]
@@ -129,19 +149,19 @@ def main():
             m["at"] = np.array([(spot[3] - 1) % 9 * 6.0 + x * side, (spot[3] - 1) // 9 * -7.0 + y, 0])
             spot[2].append(m)
     marks = [marker("GG_Middle", (-6, 0, 0)), marker("GG_Right", (-4, 0, 0)), marker("GG_Up", (-6, 2, 0))]
-    for old in glob.glob(os.path.join(ROOT, "assets", "GG_Hair[0-9].glb")) + glob.glob(os.path.join(ROOT, "assets", "GG_Clothes[0-9].glb")):
+    folder = os.path.join(ROOT, "assets")
+    for old in glob.glob(os.path.join(folder, "GG_NEW_*.glb")):
         os.remove(old)
     count = {}
     for title, _, meshes, many in files:
         count[title] = count.get(title, 0) + 1
-        path = os.path.join(ROOT, "assets", "%s%d.glb" % (title, count[title]))
+        path = os.path.join(folder, "%s%d.glb" % (title, count[title]))
         kit.write(path, meshes + marks)
         print(os.path.basename(path), many, "pieces,", len(meshes), "meshes, %.1f MB" % (os.path.getsize(path) / 1e6))
-    for name, block in first.items():
-        if name not in lines:
-            lines[name] = "\t%s = {\n%s\t},\n" % (name, block)
+    for name, block in placed.items():
+        lines.setdefault(name, "\t%s = {\n%s\t},\n" % (name, block))
     with open(os.path.join(ROOT, "src", "shared", "OutfitMeshes.luau"), "w") as file:
-        file.write("-- Made by tools/wardrobe/export.py together with the files assets/GG_Hair1.glb and so on. Do not change it by hand.\n"
+        file.write("-- Made by tools/wardrobe/export.py together with the files assets/GG_NEW_Hair1.glb and so on. Do not change it by hand.\n"
             "-- The meshes of every hairstyle and piece of clothing. Middle and Size are in studs, measured from the middle of Part, or from the spot\n"
             "-- of the slot (see OutfitModels) when there is none. One without a Side fits both. Covers means that the body part is not seen, and Top is\n"
             "-- what goes under hats.\n"

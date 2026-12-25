@@ -31,10 +31,18 @@ function OutfitScreen.draw(content, state, actions)
 		Viewer.open(view)
 	end)
 	larger.Name, larger.Label.TextSize, larger.ZIndex = "Enlarge", 11, 3
+	local none
+	if next(view.looks) then
+		none = Theme.button("Remove all", Theme.Danger, UDim2.fromOffset(138, 8), UDim2.fromOffset(76, 22), function()
+			actions.request("wearNothing")
+		end)
+		none.Name, none.Label.TextSize, none.ZIndex = "RemoveAll", 11, 3
+	end
 	frame(Theme.Night, UDim2.new(), UDim2.fromOffset(222, 406), {
 		Theme.corner(14),
 		Theme.character(Players.LocalPlayer.UserId, view.looks, UDim2.fromOffset(0, 20), UDim2.fromOffset(222, 366), "small"),
 		larger,
+		none,
 	}, { Name = "Mirror", Parent = content })
 	local mine = state.accessories
 	text("Cosmetic only. From chests or dust", 12, Theme.Muted, UDim2.fromOffset(LEFT, 0), UDim2.fromOffset(254, 22), { Parent = content })

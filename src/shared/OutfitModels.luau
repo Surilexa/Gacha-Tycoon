@@ -72,12 +72,13 @@ local function sidesOf(entry)
 	return if entry.Part and BODY[entry.Part].At.X ~= 0 then { 1, -1 } else { 1 }
 end
 
--- The meshes of a piece at their places on a body this much bigger. Pieces that are not in the place yet have none.
-local function meshes(id, scale)
+-- The meshes of a piece at their places on a body this much bigger. Pieces that are not in the place yet have none. loose leaves out
+-- those that belong to a body part.
+local function meshes(id, scale, loose)
 	local result = {}
 	for _, entry in if OutfitLibrary.ready(id) then OutfitLibrary.meshes(id) or {} else {} do
 		local spot = if entry.Part then BODY[entry.Part].At else Vector3.zero
-		for _, side in sidesOf(entry) do
+		for _, side in if loose and entry.Part then {} else sidesOf(entry) do
 			local part, turn = OutfitLibrary.copy(entry, Vector3.one * scale)
 			table.insert(result, { part = part, frame = CFrame.new((spot * Vector3.new(side, 1, 1) + entry.Middle) * scale) * turn, top = entry.Top })
 		end
@@ -102,9 +103,10 @@ function OutfitModels.box(id)
 end
 
 -- The parts of an outfit piece at their places, as a list of { part, frame, wing }. They are not anchored and touch
--- nothing. A suit is made to fit a body of ordinary size here, measured from the top of the chest.
-function OutfitModels.build(id, scale)
-	local result = meshes(id, scale)
+-- nothing. A suit is made to fit a body of ordinary size here, measured from the top of the chest. loose leaves out the meshes that
+-- belong to a body part.
+function OutfitModels.build(id, scale, loose)
+	local result = meshes(id, scale, loose)
 	for _, entry in AccessoryLooks.Outfits[id] or {} do
 		if entry[2] then
 			for _, piece in entry[4](entry[2]) do
@@ -163,6 +165,20 @@ local function backOf(body)
 	return mark(body, "BodyBackAttachment", Vector3.new(0, 0, body.Size.Z / 2))
 end
 
+-- Where the things float that are for the hand: from the middle of the body, and how big they are there.
+local function floating(x, y, z, pitch, yaw, roll, size)
+	return { at = CFrame.new(x, y, z) * CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(pitch), 0, 0) * CFrame.Angles(0, 0, math.rad(roll)), size = size }
+end
+local FLOATS = {
+	Hand_LotusStaff = floating(2.75, 0.5, 0.35, 0, 0, -3, 0.9),
+	Hand_LaceParasol = floating(2.9, -0.7, 0.3, -9, 0, -11, 0.85),
+	Hand_DrakeBlade = floating(2.6, 0.9, 0.35, -106, 90, 0, 0.9),
+	Hand_NightOwlet = floating(2.4, 1.7, 0.1, 0, -12, 0, 1.15),
+	Hand_MilkTea = floating(2.4, 0.5, -0.2, 0, -12, -6, 1.15),
+	Hand_NeonPhone = floating(2.45, 0.5, -0.3, 0, -14, 0, 1.1),
+	Hand_StreetBall = floating(2.6, 0.7, 0, 0, -20, 0, 1),
+}
+
 -- Where each slot goes: the body part in the newer and the older kind of character, how much the piece grows, and the spot on it.
 local TORSO = { "UpperTorso", "Torso" }
 local PLACES = {
@@ -179,12 +195,19 @@ local PLACES = {
 	Weapon = { names = TORSO, fit = widthFit(2, 0.8, 1.4), spot = function(body, worn)
 		return CFrame.new(backOf(body) + Vector3.new(0, 0, if worn.Back then 0.75 else 0.32)) * CFrame.Angles(0, 0, math.rad(-42))
 	end },
-	-- Held in front of a fist that is a block. Smaller hands close around it.
-	Hand = { names = { "RightHand", "Right Arm" }, fit = widthFit(1, 0.75, 1.3), spot = function(body)
-		local grip = mark(body, "RightGripAttachment", Vector3.new(0, -body.Size.Y / 2, 0))
-		return CFrame.new(grip.X, grip.Y - 0.1, -body.Size.Z / 2 - 0.3 * math.clamp((body.Size.Z - 0.4) / 0.6, 0, 1))
+	-- Things for the hand float beside the player instead. In the hand they would cut through the arms and shoulders of a runner.
+	Hand = { names = { "HumanoidRootPart" }, fit = function(body, id)
+		return widthFit(2, 0.8, 1.3)(body) * (FLOATS[id] and FLOATS[id].size or 1)
+	end, spot = function(body, worn)
+		local float = FLOATS[worn.Hand] or { at = CFrame.new(2.4, 0.3, -0.2) }
+		return CFrame.new(Vector3.new(float.at.X, float.at.Y, float.at.Z) * widthFit(2, 0.8, 1.3)(body)) * float.at.Rotation
+	end },
+	-- What hangs from the hip, below the reach of the arm.
+	Hip = { names = { "LowerTorso", "Torso" }, fit = widthFit(2, 0.7, 1.3), spot = function(body)
+		return CFrame.new(-body.Size.X / 2 - 0.2, (if body.Name == "Torso" then -1 else -0.2) * body.Size.Y / 2 - 0.35, 0) * CFrame.Angles(0, math.rad(90), 0)
 	end },
 }
+local HIP = { Hand_SugarSatchel = true }
 
 -- Clothes are sewn for one body, so whoever wears some gets that body: the plain one from Roblox at its ordinary size. The face, the
 -- skin colour, the hair and the avatar's own accessories stay. Everyone keeps their own body while they wear none.
@@ -289,6 +312,23 @@ local OPEN = { Head_Kitty = true, Head_DaisyLop = true, Head_SugarImp = true, He
 local FLAT, BRIM = Vector3.new(0.87, 0.6, 0.87), 0.245 -- how flat, and the height where the top of a hairstyle begins
 local HOODS = { Head_NightBat = true, Head_SignalHood = true, Head_PixelPal = true, Head_NightRabbit = true, Head_TeddyHood = true }
 local CAPS = { Head_PinkCatCap = true, Head_MoonBeret = true, Head_StrawberryCap = true, Head_KittyTrapper = true, Head_PatchBunny = true } -- the hats among the meshes
+-- Everything for the head is made to fit without hair. Over a hairstyle it is this much bigger.
+local OVER_HAIR = Vector3.new(1.18, 1.1, 1.18)
+
+-- Whether hair shows on this character: one of ours, or the avatar's own.
+local function hasHair(character, worn)
+	if worn.Hair then
+		return OutfitLibrary.meshes(worn.Hair) ~= nil and OutfitLibrary.ready(worn.Hair)
+	end
+	for _, item in character:GetChildren() do
+		if item:IsA("Accessory") and item.AccessoryType == Enum.AccessoryType.Hair and not item:GetAttribute("OwnTransparency") then
+			return true
+		end
+	end
+	return false
+end
+
+local JOINTS = { [-1] = "LeftWing", [0] = "Floater", [1] = "RightWing" }
 
 -- Puts these looks ({ [slot name] = accessory id }) on a character, in place of any it had.
 function OutfitModels.dress(character, worn)
@@ -307,40 +347,39 @@ function OutfitModels.dress(character, worn)
 				attach(folder, body, shape(piece, 1), piece.at)
 			end
 		end
-		local place, body = PLACES[slot], nil
+		local place, body = PLACES[if HIP[id] then "Hip" else slot], nil
 		for _, name in if place then place.names else {} do
 			body = body or character:FindFirstChild(name)
 		end
 		if body then
-			local scale, spot = place.fit(body)
+			local scale, spot = place.fit(body, id)
 			spot = spot or place.spot(body, worn)
 			local joints = {}
 			local hat = if slot == "Hair" then worn.Head else nil
 			local covered = CAPS[hat] or hat ~= nil and not OPEN[hat] and not OutfitLibrary.meshes(hat)
-			-- Caps grow a little over a hairstyle, and it is pressed together below them.
-			if CAPS[id] and worn.Hair and OutfitLibrary.meshes(worn.Hair) then
-				spot *= CFrame.new(0, -0.04 * scale.Y, 0)
-				scale *= Vector3.new(1.2, 1.08, 1.2)
-			elseif CAPS[hat] then
-				scale *= Vector3.new(0.93, 1, 0.93)
+			if slot == "Head" and not HOODS[id] and hasHair(character, worn) then
+				scale *= OVER_HAIR
+			elseif covered then
+				scale *= Vector3.new(0.95, 1, 0.95) -- hair is pressed together a little below a hat
 			end
-			for _, piece in if HOODS[hat] then {} else OutfitModels.build(id, scale) do
+			for _, piece in if HOODS[hat] then {} else OutfitModels.build(id, scale, true) do
 				if covered and piece.top then
 					local at, edge = Vector3.new(piece.frame.X, piece.frame.Y, piece.frame.Z), Vector3.new(0, BRIM * scale.Y, 0)
 					piece.part.Size *= FLAT
 					piece.frame = CFrame.new(edge + (at - edge) * FLAT) * piece.frame.Rotation
 				end
-				if piece.wing then
-					-- Every feather hangs on one unseen block per wing, so that clients can beat it (see Wings).
-					if not joints[piece.wing] then
+				local hung = if slot == "Hand" and not HIP[id] then 0 else piece.wing
+				if hung then
+					-- Every feather hangs on one unseen block per wing, so that clients can beat it (see Wings). So does what floats.
+					if not joints[hung] then
 						local joint = shape({ size = Vector3.one * 0.2, color = Color3.new() }, 1)
-						joint.Name = if piece.wing == 1 then "RightWing" else "LeftWing"
+						joint.Name = JOINTS[hung]
 						joint.Transparency = 1
 						attach(folder, body, joint, spot)
 						joint:SetAttribute("Rest", spot) -- where the beat swings around
-						joints[piece.wing] = joint
+						joints[hung] = joint
 					end
-					attach(folder, joints[piece.wing], piece.part, piece.frame)
+					attach(folder, joints[hung], piece.part, piece.frame)
 				else
 					attach(folder, body, piece.part, spot * piece.frame)
 				end

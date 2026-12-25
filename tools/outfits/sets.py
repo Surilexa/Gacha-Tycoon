@@ -29,8 +29,8 @@ def head_sugar_ears():
     cat_ears(m, ["f59ccc", "ffc9e2", "fff0f8"], ["43c9d6", "9ff0ee"], tall=0.58, wide=0.42, lean=12)
     star = m.strip(["ffd85a", "fff6b8"])
     points = [(math.cos(k * math.pi / 4 + math.pi / 2) * (0.17 if k % 2 == 0 else 0.06), math.sin(k * math.pi / 4 + math.pi / 2) * (0.17 if k % 2 == 0 else 0.06)) for k in range(8)]
-    m.solid(points, 0.05, Place((-0.34, 0.30, -0.72), turn(y=22, x=12, z=12)), star, bevel=0.35, domed=0.03)
-    m.solid(np.array(points) * 0.55, 0.04, Place((-0.50, 0.17, -0.64), turn(y=34, x=8)), star, bevel=0.35, domed=0.02)
+    m.solid(points, 0.05, Place((-0.27, 0.36, -0.56), turn(y=24, x=8, z=12)), star, bevel=0.35, domed=0.03)
+    m.solid(np.array(points) * 0.55, 0.04, Place((-0.43, 0.25, -0.46), turn(y=42, x=4)), star, bevel=0.35, domed=0.02)
     return [m]
 
 
@@ -774,7 +774,7 @@ def head_ram_horns():
         path = np.column_stack([s * (0.50 + t * 0.52), 0.60 + np.sin(a) * r + t * 0.05, 0.10 + np.cos(a) * r - 0.10])
         m.tube(path, lambda k: 0.19 * (1 - k * 0.82) + 0.016 * np.abs(np.sin(k * 46)), horn, n=60, ring=10)
         # An ear that hangs to the side.
-        ear = Place((s * 0.74, 0.22, -0.02), turn(z=-s * 118, y=-s * 16))
+        ear = Place((s * 0.56, 0.22, -0.02), turn(z=-s * 118, y=-s * 16))
         shape = np.array([(0, 0), (-0.13, 0.10), (-0.20, 0.36), (-0.19, 0.64), (-0.10, 0.88), (0, 0.98), (0.10, 0.88), (0.19, 0.64), (0.20, 0.36), (0.13, 0.10)])
         m.solid(shape, 0.13, ear.on((0, 0, 0.06)), pink, bevel=0.25, domed=0.02)
         m.solid(shape * [0.70, 0.80] + [0, 0.08], 0.03, ear.on((0, 0, -0.065)), pale, bevel=0.2)

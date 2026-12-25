@@ -332,7 +332,11 @@ def finish(meshes, occlusion=0.45, limit=1024):
             shelf[0] += image.width
         if y <= Mesh.WIDTH or limit is None:
             break
-        tiles = [(keys, image if pad or min(image.size) < 90 else image.resize((max(1, int(image.width * 0.93)), max(1, int(image.height * 0.93))), Image.Resampling.LANCZOS), pad) for keys, image, pad in tiles]
+        big = [not (pad or min(image.size) < 90) for _, image, pad in tiles]
+        if any(big):
+            tiles = [(keys, image.resize((max(1, int(image.width * 0.93)), max(1, int(image.height * 0.93))), Image.Resampling.LANCZOS) if large else image, pad) for (keys, image, pad), large in zip(tiles, big)]
+        else:  # only strips: all of them get a little narrower
+            tiles = [(keys, image.resize((image.width, max(2 * pad + 6, int(image.height * 0.95))), Image.Resampling.LANCZOS), pad) for keys, image, pad in tiles]
     full = 64
     while full < y:
         full *= 2

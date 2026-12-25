@@ -74,6 +74,7 @@ function Viewer.start(gui)
 	local top = make("Frame", { Name = "Top", Position = UDim2.fromOffset(18, 14), Size = UDim2.fromOffset(300, 50), BackgroundTransparency = 1, ZIndex = 3 }, { title, about })
 	local touch = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 	local bottom = make("Frame", { Name = "Bottom", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = UDim2.fromOffset(420, 66), BackgroundTransparency = 1, ZIndex = 3 }, {
+		Theme.spinArrows(UDim2.new(0.5, 0, 0, -4), 210, 40),
 		text("Drag to spin, " .. (if touch then "pinch" else "scroll") .. " to zoom", 13, Theme.Muted, UDim2.new(), UDim2.new(1, 0, 0, 18), { Name = "Hint", TextXAlignment = CENTER, TextStrokeTransparency = 0.6 }),
 		offer,
 	})

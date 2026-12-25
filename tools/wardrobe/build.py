@@ -886,7 +886,46 @@ def cowl(mesh, piece, inside, chain):
     tube(mesh, dict(at=piece["at"], color=np.array(piece["color"]) * 0.82, data=dict(points=seam, wide=[0.028, 0.028], steps=2, sides=5)), inside, chain)
 
 
-SPECIALS = dict(cowl=cowl, ruffle=ruffle, tube=tube, bow=bow, hood=hood, ear=ear, dome=dome, brim=brim, collar=collar, shape=shape)
+def helmet(mesh, piece, inside, chain):
+    """A box with round corners. A flat one is only round when seen from the front, like a screen."""
+    d = piece["data"]
+    half, (r, p), curve_ = np.array(d["size"], float) / 2, spot(piece["at"]), d["round"]
+    if d.get("flat"):
+        a = np.linspace(0, math.pi / 2, 7)
+        corner = np.column_stack([np.cos(a), np.sin(a)]) * curve_
+        x, y = half[0] - curve_, half[1] - curve_
+        turns = [(corner, (x, y)), (np.column_stack([-corner[:, 1], corner[:, 0]]), (-x, y)), (-corner, (-x, -y)), (np.column_stack([corner[:, 1], -corner[:, 0]]), (x, -y))]
+        line = np.vstack([c + np.array(at) for c, at in turns])
+        soft = min(0.018, half[2] * 0.6)
+        small = line * (1 - soft / half[:2])
+        color = np.array(piece["color"])
+        def ring(points, z):
+            return np.column_stack([points, np.full(len(points), z)])
+        loft(mesh, np.array([ring(small, half[2]), ring(line, half[2] - soft), ring(line, soft - half[2]), ring(small, -half[2])]) @ r.T + p, color, chain)
+        return
+    steps = np.sin(np.linspace(0, math.pi / 2, 7))
+    grids = []
+    for axis in range(3):
+        inner = half[axis] - curve_
+        far = inner + curve_ * np.tan(np.linspace(0, math.pi / 4, 6))
+        grids.append(np.concatenate([-far[::-1], far]))
+    for axis in range(3):
+        b, c = [k for k in range(3) if k != axis]
+        u, w = np.meshgrid(grids[b], grids[c], indexing="ij")
+        for sign in (-1, 1):
+            q = np.zeros(u.shape + (3,))
+            q[..., axis], q[..., b], q[..., c] = sign * half[axis], u, w
+            q = q.reshape(-1, 3)
+            core = np.clip(q, curve_ - half, half - curve_)
+            n = unit(q - core)
+            v = core + n * curve_
+            f = grid(len(grids[b]) - 1, len(grids[c]) - 1)
+            if np.sum(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])[:, axis]) * sign < 0:
+                f = f[:, ::-1]
+            mesh.add(v @ r.T + p, n @ r.T, f, mesh.flat(piece["color"], len(v)), chain)
+
+
+SPECIALS = dict(helmet=helmet, cowl=cowl, ruffle=ruffle, tube=tube, bow=bow, hood=hood, ear=ear, dome=dome, brim=brim, collar=collar, shape=shape)
 
 
 def _plaid(brush, step, *lines):
