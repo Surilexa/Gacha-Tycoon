@@ -106,7 +106,7 @@ do
 	-- Proud: wide winged eyes, high brows and a sure smile.
 	face(f, {
 		skin = hex("f9d6bd"), shade = hex("ecb99b"), iris = hex("3f8f5a"), brow = HAIR_DARK, eye = { 0.32, 0.31, 0.3, 0.02, 7 }, lash = "wing",
-		brows = { 0.32, 0.055, 16, 0.07 }, nose = "small", mouth = "lips", mouthWidth = 0.18, lip = hex("b8404e"), lipLight = hex("d9646e"), chin = { 0.56, 0.08 },
+		brows = { 0.32, 0.055, 16, 0.07 }, nose = "small", mouth = "lips", mouthWidth = 0.18, lip = hex("b8404e"), lipLight = hex("d9646e"), chin = { 0.56, 0.08 }, soft = true,
 	})
 	f:add("Head", "HairCap", 1.4, 0.56, 1.26, 0, 5.84, 0.08, HAIR)
 	f:add("Head", "HairBack", 1.42, 1.3, 0.4, 0, 5.3, 0.6, HAIR_DARK)
@@ -189,7 +189,7 @@ do
 	-- Fierce: sharp slanted eyes, low thick brows, war paint and a set jaw.
 	face(f, {
 		skin = hex("d9a27c"), shade = hex("b98059"), iris = hex("f0a030"), brow = HAIR, eye = { 0.34, 0.2, 0.31, 0.01, 17 }, lash = "long",
-		brows = { 0.36, 0.1, 24, -0.05 }, nose = "small", mouth = "line", mouthWidth = 0.22, lip = hex("8a3d34"), chin = { 0.8, 0.07 },
+		brows = { 0.36, 0.1, 24, -0.05 }, nose = "small", mouth = "line", mouthWidth = 0.22, lip = hex("8a3d34"), chin = { 0.8, 0.07 }, soft = true,
 	})
 	f:both("Head", "Head", "Paint", 0.24, 0.05, 0.03, 0.44, 5.0, -0.565, RUST, { 0, 0, -10 })
 	f:add("Head", "HairCap", 1.36, 0.56, 1.24, 0, 5.84, 0.08, HAIR)

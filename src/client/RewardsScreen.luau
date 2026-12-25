@@ -23,8 +23,8 @@ end
 local function colorOf(reward)
 	if reward.Kind == "Gear" then
 		return Theme.rarityColor(Formulas.getGear(reward.Id).Rarity)
-	elseif reward.Kind == "Artifact" then
-		return Theme.rarityColor(Formulas.getArtifact(reward.Id).Rarity)
+	elseif reward.Kind == "Outfit" then
+		return Theme.rarityColor(Formulas.getAccessory(reward.Id).Rarity)
 	end
 	return COLORS[reward.Kind] or Theme.rarityColor(reward.Rarity or "Ultimate")
 end
@@ -35,8 +35,8 @@ local function nameOf(reward)
 		return reward.Amount .. " golden tickets"
 	elseif reward.Kind == "Gear" then
 		return Formulas.getGear(reward.Id).Name
-	elseif reward.Kind == "Artifact" then
-		return Formulas.getArtifact(reward.Id).Name
+	elseif reward.Kind == "Outfit" then
+		return Formulas.getAccessory(reward.Id).Name
 	elseif reward.Kind == "Hero" then
 		return "Random " .. reward.Rarity .. " hero"
 	elseif reward.Kind == "Choice" then
@@ -49,8 +49,8 @@ end
 local function pictureOf(reward, position, pixels)
 	if reward.Kind == "Gear" then
 		return Theme.picture(reward.Id, position, pixels)
-	elseif reward.Kind == "Artifact" then
-		return Theme.artifactPicture(reward.Id, position, UDim2.fromOffset(pixels, pixels))
+	elseif reward.Kind == "Outfit" then
+		return Theme.outfitPicture(reward.Id, position, UDim2.fromOffset(pixels, pixels))
 	end
 	local icon = if reward.Kind == "Tickets" then "🎟" elseif reward.Kind == "Dust" then "✨" elseif reward.Kind == "Essence" then "🧬" elseif reward.Kind == "Hero" then "🌟" else "👑"
 	return text(icon, pixels * 0.72, Theme.Text, position, UDim2.fromOffset(pixels, pixels), { TextXAlignment = CENTER })
@@ -72,7 +72,7 @@ end
 
 -- The heroes of the last day. They can be looked at from the first day on.
 local function drawChoice(content, reward, ready, actions)
-	text("Pick one of these Ultimate heroes, yours for good", 18, Theme.Gold, UDim2.fromOffset(4, 0), UDim2.fromOffset(560, 34), { Font = Theme.Black, Parent = content })
+	text("Choose one Ultimate hero to keep", 18, Theme.Gold, UDim2.fromOffset(4, 0), UDim2.fromOffset(560, 34), { Font = Theme.Black, Parent = content })
 	Theme.button("Back", Theme.Off, UDim2.fromOffset(620, 0), UDim2.fromOffset(100, 34), function()
 		RewardsScreen.reset()
 		actions.redraw(true)
@@ -98,7 +98,7 @@ local function drawChoice(content, reward, ready, actions)
 		Theme.rarityBackdrop(card, companion.Rarity, 14)
 		local button = Theme.button(if not ready then "On day " .. #GameConfig.Logins.Days elseif armed == id then "Press to confirm" else "Choose", if not ready then Theme.Off elseif armed == id then Theme.Danger else Theme.Good, UDim2.fromOffset(8, 316), UDim2.new(1, -16, 0, 38), function()
 			if not ready then
-				actions.toast("Claim the other days first. A missed day costs nothing.")
+				actions.toast("Claim the earlier days first.")
 			elseif armed == id then
 				claim(actions, reward, id)
 			else
@@ -119,8 +119,8 @@ function RewardsScreen.draw(content, state, actions, live)
 		drawChoice(content, Formulas.loginReward(state.login, days), ready and day == days, actions)
 		return
 	end
-	text("A gift for every day you play", 18, Theme.Gold, UDim2.fromOffset(4, 0), UDim2.fromOffset(400, 24), { Font = Theme.Black, Parent = content })
-	text("Missed a day? You carry on where you left off.", 13, Theme.Muted, UDim2.fromOffset(4, 24), UDim2.fromOffset(400, 18), { Parent = content })
+	text("Daily login rewards", 18, Theme.Gold, UDim2.fromOffset(4, 0), UDim2.fromOffset(400, 24), { Font = Theme.Black, Parent = content })
+	text("Missing a day does not reset your progress.", 13, Theme.Muted, UDim2.fromOffset(4, 24), UDim2.fromOffset(400, 18), { Parent = content })
 	text("🎟 " .. state.golden .. " golden tickets", 16, Theme.Gold, UDim2.fromOffset(470, 0), UDim2.fromOffset(246, 24), { Name = "Golden", Font = Theme.Black, TextXAlignment = Enum.TextXAlignment.Right, Parent = content })
 	text("Roll for any hero, Ultimate heroes too", 12, Theme.Muted, UDim2.fromOffset(450, 24), UDim2.fromOffset(266, 18), { TextXAlignment = Enum.TextXAlignment.Right, Parent = content })
 	for index = 1, days do

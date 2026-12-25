@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 local Debuffs = require(script.Parent.Debuffs)
 local Followers = require(script.Parent.Followers)
+local Pace = require(script.Parent.Pace)
 local Rig = require(script.Parent.Rig)
 
 local SHOW_DISTANCE = 150
@@ -71,7 +72,7 @@ local function step(delta)
 			state.heading = turnTowards(state.heading, math.atan2(-direction.X, -direction.Z), 1 - math.exp(-7 * passed))
 		end
 		state.rig:play(if enemy then "Attack" elseif walking then "Walk" else "Idle")
-		state.rig:step(passed, CFrame.new(position - Vector3.new(0, body.Size.Y / 2, 0)) * CFrame.Angles(0, state.heading, 0))
+		state.rig:step(passed * Pace.share(), CFrame.new(position - Vector3.new(0, body.Size.Y / 2, 0)) * CFrame.Angles(0, state.heading, 0))
 	end
 end
 

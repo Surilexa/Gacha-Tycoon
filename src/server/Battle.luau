@@ -5,18 +5,24 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.GameConfig)
 local Formulas = require(Shared.Formulas)
 local Arenas = require(script.Parent.Arenas)
+local Clock = require(script.Parent.Clock)
 local Groups = require(script.Parent.Groups)
 local Mobs = require(script.Parent.Mobs)
 
 local Battle = {}
 local fighters = {} -- [player] = { focus = the mob they clicked, members = { [companion id] = member }, buffs, lastUltimate,
 -- walked = studs since they joined, last = where they were, quiet = true while the team holds back }
-local landing = {} -- damage on its way: { at = when it lands, run = what then happens }
+local landing = {} -- damage on its way: { arena, at = when it lands, run = what then happens }
 local random = Random.new()
 local remotes
 
 Battle.endless = {} -- [player] = true for a tester whose ultimates need no waiting
 Battle.onUltimate = nil -- set by Main: function(player), when an ultimate starts
+
+-- Every time in here is that of the arena (see Clock), not real time, so that a fight can run slower.
+local function timeOf(mob)
+	return Clock.now(mob.arena.clock)
+end
 
 local dealt = {} -- [player] = { at, time = the seconds it covers, heroes = { [companion id] = { own = recent damage, support = what it added to others } } }
 local blessed = {} -- [player] = the blessings from the rest of the group: a list of { player, id, power }
@@ -31,7 +37,8 @@ local function fighterOf(player)
 end
 
 -- ready is when the next swing may start, charges is the progress towards each timed ability, busy is when the one in use
--- ends, gauge is how full its gauge is, and ultimateAt is when the ultimate is ready. order is the Order it was given, if any.
+-- ends, gauge is how full its gauge is, and ultimateAt is when the ultimate is ready. order is the Order it was given, if any,
+-- and dupes is how many extra copies the player has.
 local function memberOf(fighter, id, now)
 	local member = fighter.members[id]
 	if not member then
@@ -41,9 +48,16 @@ local function memberOf(fighter, id, now)
 	return member
 end
 
+-- A companion's trait with what its stars change about it, and its number.
+local function traitOf(player, id, kind)
+	local member = fighterOf(player).members[id]
+	return Formulas.trait(id, kind, member and member.dupes)
+end
+
 -- Damage ------------------------------------------------------------------------------------------------
 
--- Buffs last a while: { [who used it] = { finish, power, own = the companion that gets more, self, haste, tempo, player, id } }.
+-- Buffs last a while: { [who used it] = { finish, power, own = the companion that gets more, self, haste, tempo,
+-- critDamage, player, id } }.
 -- Returns what they multiply damage by, who gives how much of that, and the strongest haste and combat speed, which do not
 -- add up, as { share, player, id }.
 local function boost(fighter, id, now)
@@ -119,7 +133,15 @@ local function statsOf(player, data, id, now)
 	stats.attack *= more
 	stats.dps *= more
 	stats.gifts = giftsTo(player, data, id, more, givers, bonds, bonders)
-	stats.bonds, stats.bonders = bonds, bonders
+	-- Crit damage from buffs works like that from a bond. Those from several heroes add up.
+	stats.bonds, stats.bonders = table.clone(bonds), table.clone(bonders)
+	for _, buff in fighterOf(player).buffs do
+		if buff.critDamage then
+			stats.critDamage += buff.critDamage
+			stats.bonds.CritDamage += buff.critDamage
+			table.insert(stats.bonders, { player = buff.player, id = buff.id, stat = "CritDamage", share = buff.critDamage })
+		end
+	end
 	stats.speed *= (1 + haste.share) * (1 + tempo.share)
 	stats.hurry = stats.tempo + tempo.share -- how much faster lasting abilities charge right now
 	-- Attacks that only happened because somebody else made this one faster are that hero's gift. Abilities are no faster.
@@ -147,7 +169,7 @@ end
 local function markOn(mob, stat)
 	local best
 	for _, mark in mob and mob.critMarks or {} do
-		if mark.stat == stat and os.clock() < mark.finish and (not best or mark.share > best.share) then
+		if mark.stat == stat and timeOf(mob) < mark.finish and (not best or mark.share > best.share) then
 			best = mark
 		end
 	end
@@ -172,7 +194,7 @@ local function rollDamage(player, id, stats, power, mob)
 		end
 		for _, giver in stats.bonders do
 			if giver.stat == "CritDamage" then
-				table.insert(gifts, { player = player, id = giver.id, share = giver.share / (1 + extra) })
+				table.insert(gifts, { player = giver.player or player, id = giver.id, share = giver.share / (1 + extra) })
 			elseif giver.stat == "Crit" and roll >= stats.ownCrit then
 				-- Only the part that is not somebody's extra crit damage already.
 				table.insert(gifts, { player = player, id = giver.id, share = (stats.critDamage - stats.bonds.CritDamage) / (1 + extra) * giver.share / stats.bonds.Crit })
@@ -189,7 +211,7 @@ end
 
 -- Older damage counts for less and less, so the charts show about the last GameConfig.DamageMemory seconds.
 local function recentDamage(player)
-	local entry, now = dealt[player], os.clock()
+	local entry, now = dealt[player], Arenas.now(player)
 	if not entry then
 		entry = { at = now, time = 0, heroes = {} }
 		dealt[player] = entry
@@ -230,7 +252,7 @@ end
 
 -- How much more damage a monster takes right now, and who made it so: a list of { player, id, share }.
 local function exposedBy(mob)
-	local total, list, now = 0, {}, os.clock()
+	local total, list, now = 0, {}, timeOf(mob)
 	for key, mark in mob.exposed or {} do
 		if now >= mark.finish then
 			mob.exposed[key] = nil
@@ -249,8 +271,8 @@ local function exposedBy(mob)
 	return total, list
 end
 
-local function later(at, run)
-	table.insert(landing, { at = at, run = run })
+local function later(arena, at, run)
+	table.insert(landing, { arena = arena, at = at, run = run })
 end
 
 local function spotsOf(mobs)
@@ -280,13 +302,17 @@ end
 local webs = {} -- enemies tied together, by keyOf: { player, id, arena, tied = { [mob] = when it ends }, taken = { [mob] = damage }, next }
 local hurt, strike, showMarks
 
--- An enemy fell to this player's team: everyone on it who gathers souls gets one.
+-- An enemy fell to this player's team: everyone on it who gathers souls gets one,
+-- and ultimates with the Reap star power come sooner.
 local function harvest(player, mob)
 	for id, member in fighters[player] and fighters[player].members or {} do
-		local souls = Formulas.trait(id, "Souls")
+		local souls = traitOf(player, id, "Souls")
 		if souls and member.active and member.gauge < 1 then
 			setGauge(player, member, id, math.min(member.gauge + 1 / souls.Most, 1))
 			showTrait(player, id, "Souls", mob.arena, { mob })
+		end
+		for _, power in if member.active then Formulas.starPowers(id, member.dupes, "Reap") else {} do
+			member.ultimateAt -= power.Seconds
 		end
 	end
 end
@@ -309,7 +335,7 @@ local function react(report, player, id, mob, counted, crit, wound)
 	if wound then
 		return
 	end
-	local own, now = keyOf(player, id), os.clock()
+	local own, now = keyOf(player, id), timeOf(mob)
 	for key, stars in mob.stars or {} do
 		if not Mobs.isAlive(mob) then
 			return
@@ -339,7 +365,7 @@ function hurt(report, player, id, mob, damage, gifts, crit, skill, splash, wound
 	-- An exposed enemy takes more. That part belongs to whoever exposed it.
 	local more, exposers = exposedBy(mob)
 	damage *= 1 + more
-	local cull = Formulas.trait(id, "Cull")
+	local cull = traitOf(player, id, "Cull")
 	if cull and not mob.boss and damage < mob.health and mob.health - damage < mob.maxHealth * cull.Below then
 		damage = mob.health
 		showTrait(player, id, "Cull", mob.arena, { mob })
@@ -393,14 +419,24 @@ local function stun(mob, keyword, seconds, place, near)
 	else
 		Mobs.hold(mob, seconds)
 	end
-	mob.stun = { keyword = keyword, finish = os.clock() + seconds }
+	mob.stun = { keyword = keyword, finish = timeOf(mob) + seconds }
 	showMarks(mob)
+end
+
+-- An enemy that a companion holds in place takes more damage meanwhile, if the companion has something for that.
+local function exposeHeld(player, id, level, mob, seconds)
+	local power = Formulas.heldPower(id, level, fighterOf(player).members[id].dupes)
+	if power > 0 then
+		mob.exposed = mob.exposed or {}
+		mob.exposed[keyOf(player, id) .. ":held"] = { finish = timeOf(mob) + seconds, power = power, player = player, id = id }
+		showMarks(mob)
+	end
 end
 
 -- The signs above a monster's health bar, which clients draw (see Debuffs): the names of the keywords, always in this order,
 -- and for heat and stars how many. When one that runs out by itself is among them, this is called again at that moment.
 function showMarks(mob)
-	local marks, now, ends = {}, os.clock(), math.huge
+	local marks, now, ends = {}, timeOf(mob), math.huge
 	-- Adds a sign that is there until some moment.
 	local function add(name, finish)
 		if finish and now < finish and not table.find(marks, name) then
@@ -412,12 +448,15 @@ function showMarks(mob)
 	end
 	add(if mob.stun then mob.stun.keyword else nil, mob.stun and mob.stun.finish)
 	add("Prey", mob.prey)
-	local heat, stars = 0, 0
-	for _, amount in mob.heat or {} do
-		heat = math.max(heat, amount)
+	local heat, stars = {}, 0
+	for key, amount in mob.heat or {} do
+		local word = Formulas.trait(key:match(":(.+)$"), "Heat").Keyword
+		heat[word] = math.max(heat[word] or 0, amount)
 	end
-	if heat > 0 then
-		table.insert(marks, "Heat:" .. heat)
+	for _, word in { "Heat", "Frostbloom" } do
+		if heat[word] then
+			table.insert(marks, word .. ":" .. heat[word])
+		end
 	end
 	for _, name in { "Burn", "Bleed", "Frost", "Poison", "Shock" } do
 		for _, wound in mob.wounds or {} do
@@ -430,7 +469,7 @@ function showMarks(mob)
 	for key, mark in mob.exposed or {} do
 		-- What comes with being hunted has its own sign.
 		if not key:find(":hunt", 1, true) then
-			local trait = Formulas.trait(mark.id, "Mark")
+			local trait = if key:find(":held", 1, true) then nil else Formulas.trait(mark.id, "Mark")
 			add(trait and trait.Keyword or "Exposed", mark.finish)
 		end
 	end
@@ -453,7 +492,7 @@ function showMarks(mob)
 	Mobs.mark(mob, table.concat(marks, ","))
 	if ends < math.huge and (not mob.marksAt or mob.marksAt <= now or ends < mob.marksAt) then
 		mob.marksAt = ends
-		later(ends + 0.05, function()
+		later(mob.arena, ends + 0.05, function()
 			if mob.marksAt == ends then
 				mob.marksAt = nil
 				if Mobs.isAlive(mob) then
@@ -466,8 +505,8 @@ end
 
 -- What a companion with enough stars leaves behind on whoever its abilities hit.
 local function afflict(player, id, mob, stats)
-	local power, now = stats.power, os.clock()
-	if power.wound == 0 and power.expose == 0 and not power.mark or not Mobs.isAlive(mob) then
+	local power, now = stats.power, timeOf(mob)
+	if power.wound == 0 and power.expose == 0 and not power.mark and #power.debuffs == 0 or not Mobs.isAlive(mob) then
 		return
 	end
 	local key = keyOf(player, id)
@@ -478,6 +517,10 @@ local function afflict(player, id, mob, stats)
 	if power.mark then
 		mob.critMarks = mob.critMarks or {}
 		mob.critMarks[key] = { finish = now + GameConfig.Wounds.ExposeSeconds, stat = power.mark.stat, share = power.mark.share, player = player, id = id }
+	end
+	for _, debuff in power.debuffs do
+		mob.critMarks = mob.critMarks or {}
+		mob.critMarks[key .. ":" .. debuff.Stat] = { finish = now + GameConfig.Wounds.ExposeSeconds, stat = debuff.Stat, share = debuff.Power, player = player, id = id }
 	end
 	if power.wound > 0 then
 		mob.wounds = mob.wounds or {}
@@ -496,7 +539,7 @@ end
 
 -- A wound that Spreads: the nearest enemy without it gets the same, once for each wound.
 local function jump(wound)
-	local spread = Formulas.trait(wound.id, "Spread")
+	local spread = traitOf(wound.player, wound.id, "Spread")
 	if not spread or wound.jumped or wound.hops >= spread.Hops then
 		return
 	end
@@ -509,7 +552,7 @@ local function jump(wound)
 	end
 	if best then
 		wound.jumped = true
-		local copy = { mob = best, key = wound.key, player = wound.player, id = wound.id, kind = wound.kind, each = wound.each, gifts = wound.gifts, next = os.clock() + 1, left = GameConfig.Wounds.Seconds, hops = wound.hops + 1 }
+		local copy = { mob = best, key = wound.key, player = wound.player, id = wound.id, kind = wound.kind, each = wound.each, gifts = wound.gifts, next = timeOf(best) + 1, left = GameConfig.Wounds.Seconds, hops = wound.hops + 1 }
 		best.wounds = best.wounds or {}
 		best.wounds[wound.key] = copy
 		table.insert(wounded, copy)
@@ -519,12 +562,12 @@ local function jump(wound)
 end
 
 -- Every wound hurts once a second. What one player's team does this way is shown together.
-local function bleed(now)
+local function bleed()
 	local reports = {}
 	for index = #wounded, 1, -1 do
 		local wound = wounded[index]
 		local mob, player = wound.mob, wound.player
-		if now >= wound.next and Mobs.isAlive(mob) and player.Parent and Arenas.of(player) == mob.arena then
+		if timeOf(mob) >= wound.next and Mobs.isAlive(mob) and player.Parent and Arenas.of(player) == mob.arena then
 			wound.next += 1
 			wound.left -= 1
 			reports[player] = reports[player] or {}
@@ -544,21 +587,24 @@ local function bleed(now)
 	end
 end
 
--- How much harder a companion with every star hits an enemy that is nearly done.
+-- How much harder a companion with the stars for it hits an enemy that is nearly done.
 local function finishing(stats, mob)
-	local signature = stats.power.signature
-	return if signature and signature.Kind == "Execute" and mob.health < mob.maxHealth * signature.Below then 1 + signature.Power else 1
+	local more = 1
+	for _, execute in stats.power.executes do
+		more += if mob.health < mob.maxHealth * execute.Below then execute.Power else 0
+	end
+	return more
 end
 
 -- Choosing ----------------------------------------------------------------------------------------------
 
 -- Enemies near the player that will not already be dead from attacks on their way.
-local function openTargets(arena, position)
-	local list = {}
+local function openTargets(arena, position, data)
+	local list, range = {}, Formulas.upgrade(data, "range")
 	for _, mob in arena.mobs do
 		if not mob.boss and mob.health > mob.pending then
 			local distance = (mob.body.Position - position).Magnitude
-			if distance <= GameConfig.Combat.AutoRange then
+			if distance <= range then
 				table.insert(list, { mob = mob, distance = distance })
 			end
 		end
@@ -568,7 +614,7 @@ end
 
 local function choose(fighter, member, stats, targets)
 	local prey = fighter.prey
-	for _, target in if prey and os.clock() < prey.finish then targets else {} do
+	for _, target in if prey and timeOf(prey.mob) < prey.finish then targets else {} do
 		if target.mob == prey.mob then
 			return prey.mob
 		end
@@ -609,11 +655,11 @@ end
 
 -- A companion with Heat hit an enemy. The one that gets too hot explodes, at most one of them each second.
 local function warm(player, id, mob, stats)
-	local heat = Formulas.trait(id, "Heat")
+	local heat = traitOf(player, id, "Heat")
 	if not heat or not Mobs.isAlive(mob) then
 		return
 	end
-	local key, member, now = keyOf(player, id), fighterOf(player).members[id], os.clock()
+	local key, member, now = keyOf(player, id), fighterOf(player).members[id], timeOf(mob)
 	mob.heat = mob.heat or {}
 	mob.heat[key] = math.min((mob.heat[key] or 0) + 1, heat.Full)
 	if mob.heat[key] == heat.Full and member and now >= (member.nextHeat or 0) then
@@ -631,8 +677,8 @@ local function leave(player, id, mob, stats)
 		return
 	end
 	warm(player, id, mob, stats)
-	local key, now = keyOf(player, id), os.clock()
-	local threads, stars = Formulas.trait(id, "Threads"), Formulas.trait(id, "Stars")
+	local key, now = keyOf(player, id), timeOf(mob)
+	local threads, stars = traitOf(player, id, "Threads"), traitOf(player, id, "Stars")
 	if threads then
 		local web = webs[key]
 		if not web or web.arena ~= mob.arena then
@@ -656,9 +702,10 @@ local function leave(player, id, mob, stats)
 end
 
 -- Passes on what the tied enemies suffered since the last time. Each gets its part of what happened to the others.
-local function pullStrings(now)
+local function pullStrings()
 	for key, web in webs do
-		local threads = Formulas.trait(web.id, "Threads")
+		local now = Clock.now(web.arena.clock)
+		local threads = traitOf(web.player, web.id, "Threads")
 		if now >= web.next then
 			web.next = now + threads.Tick
 			local there = web.player.Parent and Arenas.of(web.player) == web.arena
@@ -697,17 +744,17 @@ end
 
 -- Enemies that a companion with Shatter froze for this long break at the next critical hit.
 local function freeze(player, id, mobs, stats, seconds)
-	local shatter = Formulas.trait(id, "Shatter")
+	local shatter = traitOf(player, id, "Shatter")
 	for _, mob in if shatter then mobs else {} do
 		mob.frozen = mob.frozen or {}
 		-- A little longer, for the blow that ends it.
-		mob.frozen[keyOf(player, id)] = { player = player, id = id, finish = os.clock() + seconds + 0.3, damage = stats.attack * shatter.Power * stats.power.ability, gifts = stats.gifts }
+		mob.frozen[keyOf(player, id)] = { player = player, id = id, finish = timeOf(mob) + seconds + 0.3, damage = stats.attack * shatter.Power * stats.power.ability, gifts = stats.gifts }
 	end
 end
 
 -- The stats for one big ability, with the souls that are waiting and, unless it is an ultimate, the Order that was given.
 local function empowered(player, id, member, stats, isUltimate)
-	local souls, order = Formulas.trait(id, "Souls"), if isUltimate then nil else member.order
+	local souls, order = traitOf(player, id, "Souls"), if isUltimate then nil else member.order
 	if not order and (not souls or member.gauge == 0) then
 		return stats
 	end
@@ -728,13 +775,16 @@ end
 -- One strike of an ability on several enemies, landing after wait seconds. Enemies that are gone by then are left out.
 -- An echo leaves none of the things that leave is about.
 function strike(player, id, mobs, stats, power, wait, now, echo)
+	if #mobs == 0 then
+		return
+	end
 	local hits = {}
 	for _, mob in mobs do
 		local damage, crit, helped = rollDamage(player, id, stats, power * stats.power.ability, mob)
 		mob.pending += damage -- so nobody wastes a swing on an enemy that is about to go
 		table.insert(hits, { mob = mob, damage = damage, crit = crit, gifts = withGifts(stats.gifts, helped) })
 	end
-	later(now + wait, function()
+	later(mobs[1].arena, now + wait, function()
 		local report = {}
 		for _, hit in hits do
 			hit.mob.pending -= hit.damage
@@ -765,9 +815,9 @@ function USES.Cast(use)
 	local ability, arena = use.ability, use.mob.arena
 	local function wave(mobs, number)
 		Arenas.tell(arena, remotes.Cast, use.player, use.id, spotsOf(mobs), use.index, number)
-		strike(use.player, use.id, mobs, use.stats, ability.Power, GameConfig.CastImpact, os.clock())
+		strike(use.player, use.id, mobs, use.stats, ability.Power, GameConfig.CastImpact, Clock.now(arena.clock))
 		if number < (ability.Waves or 1) then
-			later(os.clock() + ability.Gap, function()
+			later(arena, Clock.now(arena.clock) + ability.Gap, function()
 				local left = standing(mobs)
 				if #left > 0 and arena.open then
 					wave(left, number + 1)
@@ -793,15 +843,16 @@ function USES.Prison(use)
 		else
 			stun(mob, ability.Keyword or (if ability.Break then "Frozen" else "Bound"), ability.Duration)
 		end
+		exposeHeld(use.player, use.id, use.level, mob, ability.Duration)
 	end
 	Arenas.tell(arena, remotes.Cast, use.player, use.id, spotsOf(mobs), use.index, 1)
 	strike(use.player, use.id, mobs, use.stats, ability.Power, GameConfig.CastImpact, use.now)
-	later(use.now + GameConfig.CastImpact, function()
+	later(arena, use.now + GameConfig.CastImpact, function()
 		freeze(use.player, use.id, mobs, use.stats, ability.Duration - GameConfig.CastImpact)
 	end)
 	-- What happens to whoever is inside, after this many seconds.
 	local function again(wait, power)
-		later(use.now + wait, function()
+		later(arena, use.now + wait, function()
 			if not arena.open then
 				return
 			end
@@ -817,7 +868,7 @@ function USES.Prison(use)
 				end
 			end
 			if #inside > 0 then
-				strike(use.player, use.id, inside, use.stats, power, 0, os.clock())
+				strike(use.player, use.id, inside, use.stats, power, 0, Clock.now(arena.clock))
 			end
 		end)
 	end
@@ -872,12 +923,12 @@ function USES.Flicker(use)
 	use.member.busy = use.now + ability.Strikes * ability.Gap
 	use.member.ready = math.max(use.member.ready, use.member.busy)
 	for number = 1, ability.Strikes do
-		later(use.now + (number - 0.5) * ability.Gap, function()
+		later(arena, use.now + (number - 0.5) * ability.Gap, function()
 			local mob = goesOn(use, arena) and nextStop(use, trip)
 			if mob then
 				landed += 1
 				Arenas.tell(arena, remotes.Cast, use.player, use.id, spotsOf({ mob }), use.index, landed)
-				strike(use.player, use.id, { mob }, use.stats, ability.Power, 0, os.clock())
+				strike(use.player, use.id, { mob }, use.stats, ability.Power, 0, Clock.now(arena.clock))
 			end
 		end)
 	end
@@ -891,7 +942,7 @@ function USES.Storm(use)
 	member.busy = use.now + ability.Duration
 	local center, trip = use.mob.body.Position, newTrip(use)
 	for number = 1, math.floor(ability.Duration / ability.Tick + 0.5) do
-		later(use.now + number * ability.Tick, function()
+		later(arena, use.now + number * ability.Tick, function()
 			if not goesOn(use, arena) then
 				return
 			end
@@ -919,7 +970,7 @@ function USES.Storm(use)
 				table.insert(mobs, other.mob)
 			end
 			if #mobs > 0 then
-				strike(player, use.id, mobs, use.stats, ability.Power, 0, os.clock())
+				strike(player, use.id, mobs, use.stats, ability.Power, 0, Clock.now(arena.clock))
 			end
 		end)
 	end
@@ -934,7 +985,7 @@ function USES.Buff(use)
 			local mine = member == use.player
 			fighterOf(member).buffs[use.player.UserId .. ":" .. use.id] = {
 				finish = use.now + ability.Duration, power = ability.Power, own = if mine then use.id else nil, self = ability.Self,
-				player = use.player, id = use.id,
+				haste = ability.Haste, critDamage = ability.CritDamage, player = use.player, id = use.id,
 			}
 			table.insert(reached, member)
 		end
@@ -945,7 +996,7 @@ end
 -- A critical attack of a companion with Soldiers calls one. It strikes once, at the same enemy, or at the nearest when that one
 -- has fallen by then.
 local function callSoldier(player, id, stats, mob)
-	local soldiers, arena, at = Formulas.trait(id, "Soldiers"), mob.arena, mob.body.Position
+	local soldiers, arena, at = traitOf(player, id, "Soldiers"), mob.arena, mob.body.Position
 	local function next()
 		if Mobs.isAlive(mob) then
 			return mob
@@ -966,7 +1017,7 @@ local function callSoldier(player, id, stats, mob)
 	Arenas.tell(arena, remotes.Cast, player, id, spotsOf({ first }), 7, 2) -- 2, so its name is not called out every time
 	local expected = stats.attack * soldiers.Power * stats.power.ability
 	first.pending += expected
-	later(os.clock() + GameConfig.CastImpact, function()
+	later(arena, Clock.now(arena.clock) + GameConfig.CastImpact, function()
 		first.pending -= expected
 		local target = if Mobs.isAlive(first) then first else next()
 		if target then
@@ -979,7 +1030,7 @@ end
 
 -- The full Gauge of a companion lets loose on whoever it is fighting and everyone around.
 local function rage(player, id, stats, mob, now)
-	local gauge = Formulas.trait(id, "Gauge")
+	local gauge = traitOf(player, id, "Gauge")
 	local mobs = reach(gauge, mob)
 	Arenas.tell(mob.arena, remotes.Cast, player, id, spotsOf(mobs), 7, 1)
 	strike(player, id, mobs, stats, gauge.Power, GameConfig.CastImpact, now)
@@ -987,7 +1038,7 @@ end
 
 -- The whole team goes for this enemy for a while.
 local function hunt(player, id, mob, now)
-	local rules = Formulas.trait(id, "Hunt")
+	local rules = traitOf(player, id, "Hunt")
 	if rules and Mobs.isAlive(mob) then
 		fighterOf(player).prey = { mob = mob, finish = now + rules.Duration }
 		mob.prey = now + rules.Duration
@@ -999,7 +1050,7 @@ end
 
 -- The strongest of the others on the team gets an Order.
 local function giveOrder(player, data, id, mob, now)
-	local orders, index = Formulas.trait(id, "Orders")
+	local orders, index = traitOf(player, id, "Orders")
 	if not orders then
 		return
 	end
@@ -1016,9 +1067,37 @@ local function giveOrder(player, data, id, mob, now)
 	end
 end
 
+-- What the star powers of a companion do when it uses ability number index: Rally and Recharge.
+local function followUp(player, data, id, index, arena, now)
+	local dupes = Formulas.owned(data, id).dupes
+	for number, power in Formulas.starPowers(id, dupes, "Rally") do
+		for _, other in if power.Of == index then Groups.of(player).members else {} do
+			if Arenas.of(other) == arena then
+				fighterOf(other).buffs[player.UserId .. ":" .. id .. ":star" .. number] = {
+					finish = now + power.Duration, power = power.Attack or 0, own = if other == player then id else nil, self = power.Attack or 0,
+					haste = power.Haste, critDamage = power.CritDamage, player = player, id = id,
+				}
+			end
+		end
+	end
+	for _, power in Formulas.starPowers(id, dupes, "Recharge") do
+		for _, other in if power.Of == index then data.equipped else {} do
+			if other == id or power.Team then
+				local owned, member = Formulas.owned(data, other), memberOf(fighterOf(player), other, now)
+				for number in Formulas.timed(other, owned.level, owned.dupes) do
+					-- Never itself, or it would go on forever.
+					if other ~= id or number ~= index then
+						member.charges[number] = math.min((member.charges[number] or 0) + power.Share, 1)
+					end
+				end
+			end
+		end
+	end
+end
+
 local function attack(player, data, id, owned, member, stats, mob, now)
 	local companion = Formulas.getCompanion(id)
-	local rhythm = Formulas.trait(id, "Rhythm")
+	local rhythm = traitOf(player, id, "Rhythm")
 	if rhythm then
 		setGauge(player, member, id, if member.target == mob then math.min(member.gauge + 1 / rhythm.Most, 1) else 0)
 		stats.speed *= 1 + math.floor(member.gauge * rhythm.Most + 0.5) * rhythm.Power
@@ -1029,19 +1108,19 @@ local function attack(player, data, id, owned, member, stats, mob, now)
 	member.target = mob
 	-- Counting on from the last swing keeps the pace exact, whatever the length of a tick.
 	member.ready = (if now - member.ready < 0.3 then member.ready else now) + period
-	local soldiers = Formulas.trait(id, "Soldiers")
+	local soldiers = traitOf(player, id, "Soldiers")
 	local damage, crit, helped = rollDamage(player, id, stats, if soldiers then soldiers.Basic else 1, mob)
 	local gifts = withGifts(stats.attackGifts, helped)
-	local echo, signature = Formulas.learned(id, "Echo", owned.level), stats.power.signature
+	local echo, signature = Formulas.learned(id, "Echo", owned.level, owned.dupes), stats.power.signature
 	-- Second strikes: from its summon, and from its stars.
 	local second = (if echo then echo.Power * stats.power.ability else 0) + (if signature and signature.Kind == "Echo" then signature.Power else 0)
 	local expected = damage * (1 + second)
 	mob.pending += expected
 	Arenas.tell(mob.arena, remotes.Attack, player, id, mob.id, mob.body.Position, mob.width, travel, period)
-	later(now + travel + (period - travel) * Formulas.impact(companion), function()
+	later(mob.arena, now + travel + (period - travel) * Formulas.impact(companion), function()
 		mob.pending -= expected
 		local report, at = {}, Mobs.position(mob)
-		local spread = Formulas.ability(id, 1, owned.level)
+		local spread = Formulas.ability(id, 1, owned.level, owned.dupes)
 		local reached = if spread and mob.arena.open then Formulas.reached(spread, at, Mobs.around(mob, GameConfig.Combat.AbilityRange)) else {}
 		hurt(report, player, id, mob, damage * finishing(stats, mob), gifts, crit, false)
 		if second > 0 then
@@ -1063,10 +1142,11 @@ local function attack(player, data, id, owned, member, stats, mob, now)
 		end
 	end)
 
-	local gauge = Formulas.trait(id, "Gauge")
+	local gauge, gaugeIndex = traitOf(player, id, "Gauge")
 	if gauge then
 		if member.gauge >= 0.9999 then
 			rage(player, id, stats, mob, now + travel)
+			followUp(player, data, id, gaugeIndex, mob.arena, now)
 			setGauge(player, member, id, 0)
 		else
 			setGauge(player, member, id, math.min(member.gauge + gauge.Fill, 1))
@@ -1075,32 +1155,37 @@ local function attack(player, data, id, owned, member, stats, mob, now)
 
 	-- Every attack fills the timed abilities a little. One is used at a time, the last learned first.
 	local ready
-	for index, ability in Formulas.timed(id, owned.level) do
-		member.charges[index] = math.min((member.charges[index] or 0) + Formulas.chargePerAttack(id, index, owned.level, stats.speed, stats.cooldown, stats.hurry), 1)
-		if member.charges[index] >= 0.9999 and (not ready or GameConfig.AbilityLevels[index] > GameConfig.AbilityLevels[ready]) then
+	for index in Formulas.timed(id, owned.level, owned.dupes) do
+		member.charges[index] = math.min((member.charges[index] or 0) + Formulas.chargePerAttack(id, index, owned.level, stats.speed, stats.cooldown, stats.hurry, owned.dupes), 1)
+		if member.charges[index] >= 0.9999 and (not ready or (GameConfig.AbilityLevels[index] or 0) > (GameConfig.AbilityLevels[ready] or 0)) then
 			ready = index
 		end
 	end
 	if ready and now >= member.busy then
 		member.charges[ready] = 0
-		local ability = Formulas.abilities(id)[ready]
+		local ability = Formulas.tuned(id, ready, owned.dupes)
 		local strong = if ability.Kind == "Buff" then stats else empowered(player, id, member, stats, false)
-		local use = { player = player, data = data, id = id, index = ready, ability = ability, stats = strong, mob = mob, member = member, now = now }
+		local use = { player = player, data = data, id = id, level = owned.level, index = ready, ability = ability, stats = strong, mob = mob, member = member, now = now }
 		USES[ability.Kind](use)
 		if ready == 2 then
 			hunt(player, id, mob, now)
 			giveOrder(player, data, id, mob, now)
 		end
-		if ready == 2 and signature and signature.Kind == "Encore" then
+		followUp(player, data, id, ready, mob.arena, now)
+		local again = if ready == 2 and signature and signature.Kind == "Encore" then signature.Power else 0
+		for _, power in Formulas.starPowers(id, owned.dupes, "Twice") do
+			again += if power.Of == ready then power.Power else 0
+		end
+		if again > 0 then
 			-- The same once more, on whoever it is fighting by then.
 			local arena = mob.arena
-			later(now + math.max(ability.Duration or 0, (ability.Waves or 0) * (ability.Gap or 0)) + 1, function()
+			later(arena, now + math.max(ability.Duration or 0, (ability.Waves or ability.Strikes or 0) * (ability.Gap or 0)) + 1, function()
 				local target = if Mobs.isAlive(mob) then mob else member.target
 				if target and Mobs.isAlive(target) and goesOn(use, arena) then
-					local again = table.clone(use)
-					again.stats, again.mob, again.now = table.clone(strong), target, os.clock()
-					again.stats.attack *= signature.Power
-					USES[ability.Kind](again)
+					local second = table.clone(use)
+					second.stats, second.mob, second.now = table.clone(strong), target, Clock.now(arena.clock)
+					second.stats.attack *= again
+					USES[ability.Kind](second)
 				end
 			end)
 		end
@@ -1110,8 +1195,9 @@ end
 -- Ultimates ---------------------------------------------------------------------------------------------
 
 local function ultimate(player, data, fighter, id, arena, now)
-	local member = fighter.members[id]
-	local ability = Formulas.ability(id, 3, Formulas.owned(data, id).level)
+	local member, owned = fighter.members[id], Formulas.owned(data, id)
+	member.dupes = owned.dupes
+	local ability = Formulas.ability(id, 3, owned.level, owned.dupes)
 	local stats = empowered(player, id, member, statsOf(player, data, id, now), true)
 	local function everyone()
 		local list = {}
@@ -1123,22 +1209,24 @@ local function ultimate(player, data, fighter, id, arena, now)
 		return list
 	end
 	local mobs = everyone()
-	member.ultimateAt = now + (if Battle.endless[player] then 0 else Formulas.every(id, 3, Formulas.owned(data, id).level, stats.cooldown, stats.tempo))
+	member.ultimateAt = now + (if Battle.endless[player] then 0 else Formulas.every(id, 3, owned.level, stats.cooldown, stats.tempo, owned.dupes))
 	member.ready = math.max(member.ready, now + ability.Length)
 	fighter.lastUltimate = now
 	Arenas.tell(arena, remotes.Ultimate, player, id, arena.center, spotsOf(mobs))
 	strike(player, id, mobs, stats, ability.Power, ability.Impact, now)
 	for number = 1, ability.Cuts or 0 do
-		later(now + ability.CutFrom + (number - 1) * ability.CutGap, function()
-			strike(player, id, standing(mobs), stats, ability.CutPower, 0.05, os.clock())
+		later(arena, now + ability.CutFrom + (number - 1) * ability.CutGap, function()
+			strike(player, id, standing(mobs), stats, ability.CutPower, 0.05, Clock.now(arena.clock))
 		end)
 	end
 	if ability.Freezes then
 		for _, mob in mobs do
 			stun(mob, "Frozen", ability.Impact)
+			exposeHeld(player, id, owned.level, mob, ability.Impact + 0.1) -- the big blow counts too
 		end
 		freeze(player, id, mobs, stats, ability.Impact)
 	end
+	followUp(player, data, id, 3, arena, now)
 	local signature = stats.power.signature
 	if signature and signature.Kind == "Rally" then
 		for _, other in Groups.of(player).members do
@@ -1149,7 +1237,7 @@ local function ultimate(player, data, fighter, id, arena, now)
 			end
 		end
 	end
-	if Formulas.trait(id, "Gauge") then
+	if traitOf(player, id, "Gauge") then
 		setGauge(player, member, id, 1)
 	end
 	if ability.BuffTime then
@@ -1171,7 +1259,7 @@ local function ultimate(player, data, fighter, id, arena, now)
 	-- Everyone close to it is hit too.
 	local struck = {}
 	for number = 1, ability.Suns or 0 do
-		later(now + ability.Impact + number * ability.SunGap, function()
+		later(arena, now + ability.Impact + number * ability.SunGap, function()
 			local clicked = fighter.focus
 			local best = if arena.open and clicked and clicked.arena == arena and Mobs.isAlive(clicked) then clicked else nil
 			for _, mob in if best or not arena.open then {} else everyone() do
@@ -1191,16 +1279,16 @@ local function ultimate(player, data, fighter, id, arena, now)
 				end
 			end
 			Arenas.tell(arena, remotes.Cast, player, id, spotsOf({ best }), 3, number + 1)
-			strike(player, id, near, stats, ability.SunPower, 0.3, os.clock())
+			strike(player, id, near, stats, ability.SunPower, 0.3, Clock.now(arena.clock))
 		end)
 	end
 	-- Some ultimates keep coming down on whatever is still standing.
 	for number = 1, ability.Waves or 0 do
-		later(now + ability.Impact + number * ability.Gap, function()
+		later(arena, now + ability.Impact + number * ability.Gap, function()
 			local left = if ability.Lingers and arena.open then everyone() else standing(mobs)
 			if #left > 0 and arena.open then
 				Arenas.tell(arena, remotes.Cast, player, id, spotsOf(left), 3, number + 1)
-				strike(player, id, left, stats, ability.WavePower, if ability.Lingers then 0.1 else GameConfig.CastImpact, os.clock())
+				strike(player, id, left, stats, ability.WavePower, if ability.Lingers then 0.1 else GameConfig.CastImpact, Clock.now(arena.clock))
 			end
 		end)
 	end
@@ -1229,7 +1317,7 @@ end
 
 -- The player pressed the button for one. Returns whether it worked, and why not.
 function Battle.useUltimate(player, data, id)
-	local arena, fighter, now = Arenas.of(player), fighterOf(player), os.clock()
+	local arena, fighter, now = Arenas.of(player), fighterOf(player), Arenas.now(player)
 	if type(id) ~= "string" or not table.find(data.equipped, id) or not Formulas.ability(id, 3, Formulas.owned(data, id).level) then
 		return false, "That companion has no ultimate yet."
 	end
@@ -1251,13 +1339,13 @@ end
 function Battle.setEndless(player, on)
 	Battle.endless[player] = on or nil
 	for _, member in if on then fighterOf(player).members else {} do
-		member.ultimateAt = os.clock()
+		member.ultimateAt = Arenas.now(player)
 	end
 end
 
--- Seconds until each ultimate is ready, for the buttons on screen.
+-- Seconds until each ultimate is ready, at full game speed, for the buttons on screen.
 function Battle.ultimateWaits(player, data)
-	local fighter, now, waits = fighterOf(player), os.clock(), {}
+	local fighter, now, waits = fighterOf(player), Arenas.now(player), {}
 	for _, id in data.equipped do
 		waits[id] = math.max(0, memberOf(fighter, id, now).ultimateAt - now)
 	end
@@ -1300,7 +1388,7 @@ end
 
 -- root is the player's body, or nil while they are dead or loading.
 function Battle.think(player, data, root)
-	local fighter, arena, now = fighterOf(player), Arenas.of(player), os.clock()
+	local fighter, arena, now = fighterOf(player), Arenas.of(player), Arenas.now(player)
 	local focus = fighter.focus
 	if focus and (not root or focus.arena ~= arena or not Mobs.isAlive(focus) or (focus.body.Position - root.Position).Magnitude > GameConfig.Combat.TargetRange) then
 		focus = nil
@@ -1322,19 +1410,19 @@ function Battle.think(player, data, root)
 		player:SetAttribute("Target", nil)
 		return
 	end
-	local targets = if data.settings.hold then {} else openTargets(arena, root.Position)
+	local targets = if data.settings.hold then {} else openTargets(arena, root.Position, data)
 	if data.settings.autoUltimate then
 		autoUltimate(player, data, fighter, arena, targets, now)
 	end
 	for _, id in data.equipped do
 		local member = memberOf(fighter, id, now)
-		member.active = true
+		local owned = Formulas.owned(data, id)
+		member.active, member.dupes = true, owned.dupes
 		if now >= member.ready then
-			local owned = Formulas.owned(data, id)
 			local stats = statsOf(player, data, id, now)
 			local mob = focus
 			if not mob then
-				targets = openTargets(arena, root.Position) -- the attacks just started count too
+				targets = openTargets(arena, root.Position, data) -- the attacks just started count too
 				mob = choose(fighter, member, stats, targets)
 			end
 			if mob then
@@ -1355,19 +1443,18 @@ end
 
 -- Lands the damage whose moment has come.
 function Battle.land()
-	local now = os.clock()
 	local index = 1
 	while index <= #landing do
 		local blow = landing[index]
-		if blow.at <= now then
+		if blow.at <= Clock.now(blow.arena.clock) then
 			table.remove(landing, index)
 			blow.run()
 		else
 			index += 1
 		end
 	end
-	bleed(now)
-	pullStrings(now)
+	bleed()
+	pullStrings()
 end
 
 -- list holds the blessings that reach this player from the rest of the group.
@@ -1387,8 +1474,27 @@ function Battle.forget(player)
 	end
 end
 
+-- The player went to an arena whose time is this many seconds ahead of the last one's.
+local function moved(player, seconds)
+	local fighter, entry = fighterOf(player), dealt[player]
+	fighter.lastUltimate += seconds
+	for _, member in fighter.members do
+		member.ready += seconds
+		member.busy += seconds
+		member.ultimateAt += seconds
+		member.nextHeat = if member.nextHeat then member.nextHeat + seconds else nil
+	end
+	for _, buff in fighter.buffs do
+		buff.finish += seconds
+	end
+	if entry then
+		entry.at += seconds
+	end
+end
+
 function Battle.start(allRemotes)
 	remotes = allRemotes
+	Arenas.onMoved = moved
 end
 
 return Battle

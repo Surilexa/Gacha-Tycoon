@@ -7,6 +7,7 @@ local Character = require("./character")
 local Figure = require("./figure")
 local Moves = require("./moves")
 
+local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 local hex = Character.hex
 local sin, cos, pi = math.sin, math.cos, math.pi
 local INK, WHITE = hex("1d1820"), hex("ffffff")
@@ -69,9 +70,15 @@ do
 	-- Distant: violet eyes half covered by hair.
 	face(f, {
 		skin = SKIN, shade = hex("dbb8ae"), iris = hex("8a62d8"), brow = HAIR, eye = { 0.3, 0.26, 0.3, -0.02, -3 }, lid = 0.22, lash = "thin",
-		brows = { 0.28, 0.05, -8, 0.02 }, nose = "small", mouth = "line", mouthWidth = 0.13, lip = hex("b07a78"), chin = { 0.54, 0.1 },
+		brows = { 0.28, 0.05, -8, 0.02 }, nose = "small", mouth = "line", mouthWidth = 0.13, lip = hex("b07a78"), chin = { 0.54, 0.1 }, soft = true,
 	})
 	hair(f, HAIR, hex("1c1a22"), { { -0.42, 5.7, -0.6, 0.38, 0.6, -14 }, { 0, 5.66, -0.62, 0.3, 0.66, 5, hex("423e4c") }, { 0.4, 5.6, -0.6, 0.34, 0.74, 16 } })
+	-- Fuller sides, with a pointed lock in front of each ear.
+	f:both("Head", "Head", "HairSide", 0.19, 1.3, 1.0, 0.68, 5.27, 0.14, HAIR)
+	for _, side in { 1, -1 } do
+		f:add("Head", "Lock", 0.19, 1.0, 0.26, side * 0.66, 5.24, -0.45, HAIR, { 0, 0, side * 3 })
+		Figure.spike(f, "Head", "LockTip", 0.46, 0.19, 0.2, side * 0.64, 4.78, -0.46, hex("423e4c"), 0, 180 + side * 7)
+	end
 	-- The veil: a stiff band over the hair, side falls and a scalloped edge.
 	f:add("Head", "Veil", 1.6, 0.22, 1.5, 0, 6.2, 0.12, BLACK)
 	f:both("Head", "Head", "VeilSide", 0.13, 1.8, 1.0, 0.82, 5.3, 0.3, BLACK, { 0, 0, 5 })
@@ -142,7 +149,7 @@ do
 		legs = RIBBON_SHADE, boots = BLACK, metal = IRON, body = RIBBON, waist = BLACK, sleeve = RIBBON, fore = BLACK, hand = BLACK, skin = SKIN, shade = hex("d6a795"),
 	}, 1.04)
 	-- Eyes closed, always smiling.
-	face(f, { skin = SKIN, shade = hex("dfb3a2"), brow = HAIR_SHADE, brows = { 0.3, 0.06, -12, 0.02 }, nose = "small", mouth = "smile", mouthWidth = 0.2, lip = hex("b06a62"), chin = { 0.58, 0.1 } })
+	face(f, { skin = SKIN, shade = hex("dfb3a2"), brow = HAIR_SHADE, brows = { 0.3, 0.06, -12, 0.02 }, nose = "small", mouth = "smile", mouthWidth = 0.2, lip = hex("b06a62"), chin = { 0.58, 0.1 }, soft = true })
 	f:both("Head", "Head", "ClosedEye", 0.17, 0.06, 0.05, 0.22, 5.18, -0.58, INK, { 0, 0, 16 })
 	f:both("Head", "Head", "ClosedEye", 0.17, 0.06, 0.05, 0.37, 5.18, -0.58, INK, { 0, 0, -16 })
 	hair(f, HAIR, HAIR_SHADE, { { -0.4, 5.74, -0.6, 0.46, 0.5, -20 }, { 0.1, 5.78, -0.62, 0.44, 0.46, 10, hex("fbd4cc") }, { 0.48, 5.68, -0.6, 0.32, 0.56, 18 }, { 0, 6.2, -0.05, 0.9, 0.24, 4 } })
@@ -203,7 +210,7 @@ do
 	-- Playful: wide blue eyes and coral lids.
 	face(f, {
 		skin = SKIN, shade = hex("eabca4"), iris = hex("3f78d8"), brow = HAIR_SHADE, eye = { 0.33, 0.31, 0.3, 0, 6 }, lid = 0.14, lidColor = hex("e08a5a"), lash = "wing",
-		brows = { 0.28, 0.05, 6, 0.08 }, nose = "small", mouth = "smile", mouthWidth = 0.14, lip = hex("c85a58"), chin = { 0.54, 0.08 },
+		brows = { 0.28, 0.05, 6, 0.08 }, nose = "small", mouth = "smile", mouthWidth = 0.14, lip = hex("c85a58"), chin = { 0.54, 0.08 }, soft = true,
 	})
 	f:add("Head", "Paint", 0.1, 0.18, 0.03, 0, 5.52, -0.565, FLAME, { 0, 0, 45 })
 	hair(f, HAIR, HAIR_SHADE, { { -0.44, 5.66, -0.6, 0.3, 0.7, -14 }, { -0.06, 5.8, -0.62, 0.4, 0.44, 10 }, { 0.38, 5.72, -0.6, 0.4, 0.58, 18, HAIR_SHADE }, { 0.68, 4.9, -0.42, 0.18, 1.4, 4 }, { -0.68, 4.9, -0.42, 0.18, 1.4, -4 } })
@@ -278,7 +285,7 @@ do
 	-- Sly: narrow green eyes and red whisker marks.
 	face(f, {
 		skin = SKIN, shade = hex("e4b99e"), iris = hex("3fa070"), brow = hex("b89250"), eye = { 0.32, 0.22, 0.3, 0, 12 }, lid = 0.16, lidColor = hex("d8806a"), lash = "wing", pupil = "slit",
-		brows = { 0.26, 0.055, 10, 0.08 }, nose = "small", mouth = "smile", mouthWidth = 0.18, lip = hex("b4625a"), chin = { 0.5, 0.1 },
+		brows = { 0.26, 0.055, 10, 0.08 }, nose = "small", mouth = "smile", mouthWidth = 0.18, lip = hex("b4625a"), chin = { 0.5, 0.1 }, soft = true,
 	})
 	for step = 0, 1 do
 		f:both("Head", "Head", "Whisker", 0.24, 0.04, 0.03, 0.46, 5.0 - step * 0.12, -0.565, RED, { 0, 0, 12 - step * 18 })
@@ -346,69 +353,194 @@ do
 	table.insert(luminaries, f:finish(7.4))
 end
 
--- Morwen: a fallen queen. Indigo hair, pearl and gold plate, crow wings edged in magenta and a tall scythe. ----------
+-- Lucifer: the morning star after the fall. Indigo hair and pearl horns, white silk and gold, one wing still raised in
+-- magenta and one gone black and bound in gold, and a golden scythe with a forked head. ------------------------------
 do
-	local PEARL, PEARL_SHADE, GOLD, GOLD_DARK = hex("ece6ee"), hex("b9aec2"), hex("d6a94c"), hex("94702a")
-	local HAIR, HAIR_LIGHT, NIGHT, NIGHT_LIGHT = hex("3a3590"), hex("5f5cc4"), hex("2a2238"), hex("4a3a62")
-	local ROSE, ROSE_LIGHT = hex("f03fae"), hex("ff9ad8")
-	local SKIN = hex("f2d4c8")
-	local f = figure("Morwen", {
-		legs = NIGHT, boots = PEARL, metal = GOLD, body = PEARL, waist = PEARL_SHADE, sleeve = NIGHT, fore = PEARL, hand = NIGHT, skin = SKIN, shade = hex("cfa29a"),
-	}, 1)
-	-- Imperious: heavy violet lids, looking down.
-	face(f, {
-		skin = SKIN, shade = hex("deb2a8"), iris = hex("d83fa0"), brow = hex("2a2668"), eye = { 0.34, 0.26, 0.3, -0.01, 8 }, lid = 0.3, lidColor = hex("7a4a9a"), lash = "wing",
-		brows = { 0.36, 0.05, 14, 0.07 }, nose = "long", mouth = "lips", mouthWidth = 0.17, lip = hex("8a2a5e"), lipLight = hex("b8427e"), chin = { 0.48, 0.13 },
-	})
-	hair(f, HAIR, hex("29256a"), { { -0.42, 5.66, -0.6, 0.42, 0.68, -20 }, { 0.36, 5.76, -0.6, 0.6, 0.5, 24, HAIR_LIGHT }, { 0.7, 4.9, -0.4, 0.2, 1.4, 5 }, { -0.7, 4.8, -0.4, 0.2, 1.6, -5, HAIR_LIGHT } })
-	longHair(f, HAIR, HAIR_LIGHT, 0.9, 0.7)
-	-- Pearl horns that sweep back, joined by a thin crown.
-	f:add("Head", "Crown", 1.46, 0.11, 1.34, 0, 6.02, 0.06, GOLD)
-	f:add("Head", "CrownGem", 0.2, 0.28, 0.1, 0, 6.06, -0.66, ROSE, { 0, 0, 45 }, "neon")
-	f:both("Head", "Head", "Horn", 0.3, 0.6, 0.32, 0.62, 6.2, 0.1, PEARL, { 30, 0, -40 })
-	f:both("Head", "Head", "Horn", 0.24, 0.6, 0.26, 0.96, 6.44, 0.4, PEARL_SHADE, { 60, 0, -34 })
-	f:both("Head", "Head", "Horn", 0.17, 0.56, 0.18, 1.14, 6.5, 0.84, GOLD, { 84, 0, -20 })
-	-- Fitted plate with gold vines, a split skirt over dark leggings.
-	f:add("Chest", "Gorget", 0.66, 0.22, 0.6, 0, 4.6, 0, GOLD)
-	f:add("Chest", "Plate", 1.12, 0.62, 0.16, 0, 4.12, -0.42, PEARL)
-	f:both("Chest", "Chest", "Vine", 0.08, 0.7, 0.08, 0.26, 4.1, -0.51, GOLD, { 0, 0, 30 })
-	f:both("Chest", "Chest", "Vine", 0.08, 0.5, 0.08, 0.24, 3.6, -0.38, GOLD, { 0, 0, -26 })
-	f:add("Chest", "Heart", 0.26, 0.26, 0.12, 0, 4.18, -0.52, ROSE, { 0, 0, 45 }, "neon")
-	f:both("ArmR", "ArmL", "Pauldron", 0.66, 0.3, 0.72, f.arm * 1.06, 4.46, 0, PEARL, { 0, 0, -16 })
-	f:both("ArmR", "ArmL", "PauldronTrim", 0.7, 0.09, 0.76, f.arm * 1.1, 4.3, 0, GOLD, { 0, 0, -16 })
-	f:both("ForeR", "ForeL", "ArmChain", 0.52, 0.08, 0.54, f.arm, 3.5, 0, GOLD, { 0, 0, 14 })
-	f:both("ForeR", "ForeL", "ArmChain", 0.52, 0.08, 0.54, f.arm, 3.1, 0, GOLD, { 0, 0, -14 })
-	f:add("Body", "Girdle", 1.2, 0.18, 0.84, 0, 3.14, 0, GOLD)
-	f:add("Body", "GirdlePoint", 0.4, 0.4, 0.1, 0, 3.02, -0.46, GOLD, { 0, 0, 45 })
-	f:both("Body", "Body", "SkirtSide", 0.14, 1.7, 0.8, 0.74, 2.24, 0.06, PEARL, { 0, 0, 8 })
-	f:both("Body", "Body", "SkirtFront", 0.5, 1.3, 0.12, 0.42, 2.48, -0.44, PEARL, { 5, 0, 9 })
-	f:both("Body", "Body", "SkirtTrim", 0.18, 0.1, 0.84, 0.86, 1.42, 0.06, GOLD, { 0, 0, 8 })
-	f:add("Cape2", "SkirtBack", 1.34, 2.1, 0.12, 0, 2.0, 0.6, PEARL, { -6, 0, 0 })
-	f:add("Cape2", "SkirtBackHem", 1.4, 0.13, 0.17, 0, 0.98, 0.7, GOLD, { -6, 0, 0 })
-	f:both("ShinR", "ShinL", "KneePoint", 0.36, 0.36, 0.2, f.leg, 1.6, -0.32, GOLD, { 0, 0, 45 })
-	wings(f, NIGHT, { { 1.9, ROSE, hex("a82a86") }, { 1.25, NIGHT_LIGHT, NIGHT } }, 1)
-	-- The scythe: a gold haft, a bone collar and a long blade with a glowing edge.
+	local SILK, SILK_SHADE, SILK_ROSE = hex("f3eef6"), hex("cfc3da"), hex("d9b4d6")
+	local GOLD, GOLD_LIGHT, GOLD_DARK = hex("dcae4e"), hex("f6d888"), hex("9a702a")
+	local HAIR, HAIR_LIGHT, HAIR_DARK = hex("33349c"), hex("5a5cd0"), hex("23246c")
+	local NIGHT, NIGHT_LIGHT, PLUM = hex("231a34"), hex("3d2c5c"), hex("6a2a86")
+	local ROSE, ROSE_LIGHT, ROSE_DARK = hex("ea35c0"), hex("ff86e0"), hex("b0249a")
+	local SKIN, HOSE, SHOE = hex("f6dcd2"), hex("4a4058"), hex("8a92b8")
+	local f = figure("Lucifer", {
+		legs = HOSE, boots = HOSE, metal = GOLD, body = SILK, waist = SILK, sleeve = SKIN, fore = SILK, hand = SKIN, skin = SKIN, shade = hex("d8b0a8"),
+	}, 0.96)
 	local x = f.arm
-	f:add("Weapon", "Haft", 0.18, 5.8, 0.18, x, 1.7, 0, GOLD_DARK)
+	local at = Vector3.new
+	-- Proud and amused: rose eyes half closed and a small smile.
+	face(f, {
+		skin = SKIN, shade = hex("e6beb4"), iris = hex("f0508c"), brow = HAIR_DARK, eye = { 0.33, 0.25, 0.3, -0.01, 7 }, lid = 0.24, lidColor = hex("b06a9c"), lash = "wing",
+		brows = { 0.34, 0.045, 9, 0.07 }, nose = "small", mouth = "lips", mouthWidth = 0.17, lip = hex("c23a5e"), lipLight = hex("e0607e"), chin = { 0.46, 0.12 }, soft = true,
+	})
+	-- Hair parted on the side: one long lock falls over the right eye's corner, waves run down to the waist.
+	f:add("Head", "HairCap", 1.38, 0.46, 1.28, 0, 5.92, 0.07, HAIR)
+	f:both("Head", "Head", "HairCurve", 0.24, 0.24, 1.14, 0.56, 6.1, 0.08, HAIR, { 0, 0, 45 })
+	f:add("Head", "HairBack", 1.4, 1.2, 0.36, 0, 5.36, 0.6, HAIR_DARK)
+	f:both("Head", "Head", "HairSide", 0.18, 1.1, 0.8, 0.68, 5.4, 0.22, HAIR)
+	for _, lock in { { -0.5, 0.36, 0.86, -8, HAIR }, { -0.22, 0.34, 0.5, -26, HAIR_LIGHT }, { 0.1, 0.34, 0.46, 30, HAIR }, { 0.36, 0.38, 0.84, 18, HAIR_LIGHT }, { 0.58, 0.3, 1.0, 6, HAIR } } do
+		Figure.spike(f, "Head", "Bang", lock[3], lock[2], 0.16, lock[1], 6.0, -0.65, lock[5], 3, 180 + lock[4])
+	end
+	for _, side in { 1, -1 } do
+		local wave = {}
+		for index, point in Figure.smooth({ at(side * 0.68, 5.3, -0.42), at(side * 0.84, 4.5, -0.5), at(side * 0.62, 3.9, -0.56), at(side * 0.86, 3.2, -0.56) }, 6) do
+			wave[index] = { point.X, point.Y, point.Z, 0.28 - index * 0.02, if index % 3 == 0 then HAIR_LIGHT else HAIR }
+		end
+		Figure.ribbon(f, "FrontLock", wave, 0.16, Figure.BACK, function(y)
+			return if y > 4.6 then "Head" else "Chest"
+		end)
+	end
+	for index = -3, 3 do
+		local out = index / 3
+		local long = 2.9 - math.abs(out) * 0.7
+		local strand = {}
+		for step, point in Figure.smooth({ at(out * 0.5, 5.5, 0.78), at(out * 0.8, 4.5, 1.0), at(out * 0.72, 3.6, 1.16), at(out * 1.15, 5.4 - long, 1.12), at(out * 1.45 + 0.05, 4.9 - long, 1.28) }, 7) do
+			strand[step] = { point.X, point.Y, point.Z + index % 2 * 0.06 - math.abs(index) * 0.03, 0.5 - step * 0.035, if index % 2 == 0 then HAIR else HAIR_LIGHT }
+		end
+		Figure.ribbon(f, "Strand", strand, 0.2, Figure.BACK, function(y)
+			return if y > 3.8 then "Hair1" else "Hair2"
+		end)
+	end
+	-- Horns of pearl that spread like small wings, and one tall horn of gold on the left.
+	for _, side in { 1, -1 } do
+		for _, prong in { { 0.5, 0.62, 0.36 }, { 0.72, 0.2, 0.3 }, { 0.5, -0.16, 0.24 } } do
+			Figure.shard(f, "Head", "Horn", at(side * 0.66, 5.86, 0), at(side * (0.72 + prong[1]), 5.9 + prong[2], 0.24), prong[3], 0.16, if prong[1] > 0.6 then SILK else SILK_SHADE)
+		end
+		f:add("Head", "HornBase", 0.24, 0.4, 0.4, side * 0.7, 5.84, 0, GOLD, { 0, 0, side * -14 })
+		f:add("Head", "Earring", 0.08, 0.34, 0.08, side * 0.78, 5.0, -0.1, GOLD_LIGHT)
+		f:add("Head", "EarringGem", 0.13, 0.13, 0.1, side * 0.78, 4.78, -0.1, ROSE, { 0, 0, 45 }, "neon")
+	end
+	local tall = {}
+	for index, point in Figure.smooth({ at(-0.62, 6.0, 0.1), at(-1.0, 6.5, 0.2), at(-0.98, 7.1, 0.26), at(-0.62, 7.5, 0.24) }, 5) do
+		tall[index] = { point.X, point.Y, point.Z, 0.24 - index * 0.028, if index % 2 == 0 then GOLD else GOLD_LIGHT }
+	end
+	Figure.ribbon(f, "GoldHorn", tall, 0.16, Figure.BACK, function()
+		return "Head"
+	end)
+	Figure.shard(f, "Head", "GoldHorn", at(tall[6][1], tall[6][2], tall[6][3]), at(-0.3, 7.6, 0.2), 0.12, 0.1, GOLD_LIGHT)
+
+	-- A closed bodice of white silk under gold leaves, bare shoulders, long gloves with bracelets.
+	f:add("Chest", "Neck", 0.62, 0.12, 0.58, 0, 4.72, 0, GOLD)
+	f:add("Chest", "NeckGem", 0.14, 0.18, 0.08, 0, 4.66, -0.34, ROSE, { 0, 0, 45 }, "neon")
+	f:add("Chest", "Bodice", 1.0, 0.62, 0.22, 0, 4.12, -0.38, SILK)
+	f:add("Chest", "BodiceLow", 0.7, 0.5, 0.14, 0, 3.6, -0.38, SILK_SHADE)
+	for _, side in { 1, -1 } do
+		Figure.shard(f, "Chest", "GoldLeaf", at(side * 0.06, 3.96, -0.54), at(side * 0.56, 4.44, -0.5), 0.34, 0.12, GOLD)
+		Figure.shard(f, "Chest", "GoldLeaf", at(side * 0.08, 3.9, -0.55), at(side * 0.6, 4.0, -0.46), 0.26, 0.1, GOLD_LIGHT)
+		Figure.shard(f, "Chest", "GoldLeaf", at(side * 0.06, 3.86, -0.52), at(side * 0.4, 3.36, -0.42), 0.2, 0.1, GOLD)
+		f:add("Chest", "Strap", 0.09, 0.5, 0.1, side * 0.42, 4.52, -0.4, GOLD, { 0, 0, side * -12 })
+	end
+	f:add("Chest", "Heart", 0.24, 0.24, 0.12, 0, 4.0, -0.58, ROSE, { 0, 0, 45 }, "neon")
+	f:both("ArmR", "ArmL", "ArmRing", 0.52, 0.09, 0.54, x, 4.1, 0, GOLD, { 0, 0, 12 })
+	f:both("ForeR", "ForeL", "GloveTop", 0.54, 0.12, 0.56, x, 3.5, 0, SILK_SHADE)
+	f:both("ForeR", "ForeL", "Bracelet", 0.5, 0.16, 0.54, x, 3.0, 0, GOLD)
+	f:both("ForeR", "ForeL", "BraceletGem", 0.12, 0.16, 0.16, x + 0.26, 3.0, 0, ROSE, { 45, 0, 0 }, "neon")
+	-- The skirt hangs in folds, longer behind, and is held by vines of gold.
+	f:add("Body", "Girdle", 1.1, 0.16, 0.82, 0, 3.12, 0, GOLD)
+	Figure.shard(f, "Body", "GirdlePoint", at(0, 3.16, -0.46), at(0, 2.62, -0.5), 0.44, 0.12, GOLD_LIGHT)
+	for _, fold in { { 0.62, -0.36, 1.5, 9 }, { 0.74, -0.06, 1.9, 9 }, { 0.72, 0.26, 2.1, 7 } } do
+		f:both("Body", "Body", "Fold", 0.36, fold[3], 0.3, fold[1], 3.04 - fold[3] / 2, fold[2], if fold[2] == -0.06 then SILK_SHADE else SILK, { 0, 0, fold[4] })
+	end
+	f:add("Body", "FrontFold", 0.44, 1.7, 0.12, 0.3, 2.24, -0.44, SILK, { 4, 0, 6 })
+	f:add("Body", "FrontFold", 0.36, 1.2, 0.12, -0.26, 2.5, -0.44, SILK_SHADE, { 4, 0, -8 })
+	for index = -1, 1 do
+		f:add("Cape2", "Train", 0.5, 2.3 - math.abs(index) * 0.2, 0.14, index * 0.42, 1.92, 0.58 - math.abs(index) * 0.04, if index == 0 then SILK_SHADE else SILK, { -7, 0, index * 5 })
+		f:add("Cape2", "TrainHem", 0.5, 0.2, 0.16, index * 0.5, 0.88 + math.abs(index) * 0.1, 0.71, SILK_ROSE, { -7, 0, index * 5 })
+	end
+	for _, side in { 1, -1 } do
+		local vine = {}
+		for index, point in Figure.smooth({ at(side * 0.1, 3.0, -0.52), at(side * 0.56, 2.66, -0.56), at(side * 0.92, 2.2, -0.24), at(side * 0.96, 1.8, 0.2) }, 5) do
+			vine[index] = { point.X, point.Y, point.Z, 0.09, GOLD }
+		end
+		Figure.ribbon(f, "Vine", vine, 0.08, Figure.BACK, function()
+			return "Body"
+		end)
+	end
+	-- Shoes with a gold heel and straps around the ankle.
+	f:both("ShinR", "ShinL", "Shoe", 0.62, 0.3, 1.08, f.leg, 0.24, -0.16, SHOE)
+	f:both("ShinR", "ShinL", "Heel", 0.12, 0.32, 0.12, f.leg, 0.16, 0.3, GOLD)
+	f:both("ShinR", "ShinL", "ShoeTip", 0.3, 0.14, 0.3, f.leg, 0.16, -0.66, GOLD)
+	f:both("ShinR", "ShinL", "Ankle", 0.5, 0.08, 0.52, f.leg, 0.62, 0, SHOE, { 0, 0, 14 })
+	f:both("ShinR", "ShinL", "Ankle", 0.5, 0.08, 0.52, f.leg, 0.86, 0, SHOE, { 0, 0, -14 })
+
+	-- The wings. Each has a bony arm and three rows of pointed feathers, the longest at the back.
+	f:joint("WingR", "Chest", 0.3, 4.4, 0.55)
+	f:joint("WingL", "Chest", -0.3, 4.4, 0.55)
+	local function wing(joint, bone, rows)
+		local places = Figure.smooth(bone, 10)
+		local line = {}
+		for index, place in places do
+			line[index] = { place.X, place.Y, place.Z, 0.34 - index * 0.016, NIGHT }
+		end
+		Figure.ribbon(f, "WingArm", line, 0.22, Figure.BACK, function()
+			return joint
+		end)
+		for number, row in rows do
+			for index = 0, row.count - 1 do
+				local along = index / (row.count - 1)
+				local place = places[math.floor(1 + along * 10 + 0.5)]
+				-- Feathers near the body point the first way and those at the tip the last.
+				local angle = math.rad(row.first + (row.last - row.first) * along)
+				local long = row.long * (0.62 + 0.38 * sin(pi * (0.2 + 0.62 * along)))
+				local from = place + at(0, 0, 0.1 * (#rows - number) + 0.02 * (index % 2))
+				Figure.shard(f, joint, "Feather", from, from + at(cos(angle), sin(angle), 0.1) * long, row.wide, 0.1, row.colors[index % #row.colors + 1])
+			end
+		end
+	end
+	-- Raised, and still bright.
+	wing("WingL", { at(-0.3, 4.4, 0.62), at(-1.1, 4.9, 0.85), at(-1.7, 5.9, 1.0), at(-1.9, 7.1, 1.05) }, {
+		{ count = 11, long = 2.9, wide = 0.86, first = 250, last = 98, colors = { ROSE, ROSE_LIGHT, ROSE_DARK } },
+		{ count = 9, long = 1.8, wide = 0.7, first = 252, last = 112, colors = { PLUM, ROSE_DARK } },
+		{ count = 8, long = 1.05, wide = 0.5, first = 254, last = 124, colors = { NIGHT, NIGHT_LIGHT } },
+	})
+	-- Lowered, black, and tied with gold.
+	wing("WingR", { at(0.3, 4.4, 0.62), at(1.2, 5.1, 0.85), at(2.1, 5.0, 0.9), at(2.7, 4.0, 0.8) }, {
+		{ count = 10, long = 2.9, wide = 0.56, first = 280, last = 292, colors = { NIGHT, ROSE_DARK, NIGHT_LIGHT } },
+		{ count = 9, long = 2.0, wide = 0.56, first = 278, last = 290, colors = { PLUM, NIGHT_LIGHT } },
+		{ count = 8, long = 1.15, wide = 0.5, first = 276, last = 292, colors = { NIGHT, NIGHT_LIGHT } },
+	})
+	for _, chain in { { "WingR", { at(1.0, 4.9, 0.7), at(1.5, 3.7, 0.72), at(2.2, 3.4, 0.7), at(2.8, 3.9, 0.66) } }, { "WingR", { at(1.5, 3.66, 0.72), at(1.9, 2.8, 0.76), at(2.6, 2.6, 0.76) } }, { "WingL", { at(-1.4, 5.3, 0.82), at(-2.2, 5.3, 0.86), at(-2.5, 6.2, 0.9), at(-1.9, 6.8, 0.92) } } } do
+		local line = {}
+		for index, point in Figure.smooth(chain[2], 6) do
+			line[index] = { point.X, point.Y, point.Z, 0.09, if index % 2 == 0 then GOLD else GOLD_LIGHT }
+		end
+		Figure.ribbon(f, "WingChain", line, 0.08, Figure.BACK, function()
+			return chain[1]
+		end)
+		local knot = line[4]
+		f:add(chain[1], "WingClasp", 0.32, 0.32, 0.12, knot[1], knot[2], knot[3] - 0.04, GOLD, { 0, 0, 45 })
+		f:add(chain[1], "WingClaspGem", 0.15, 0.15, 0.14, knot[1], knot[2], knot[3] - 0.07, ROSE, { 0, 0, 45 }, "neon")
+	end
+
+	-- The scythe: a long golden haft, a jointed neck and a hooked blade that forks like a talon.
+	local across = at(1, 0, 0)
+	f:add("Weapon", "Haft", 0.16, 6.0, 0.16, x, 1.8, 0, GOLD_DARK)
 	for step = 0, 3 do
-		f:add("Weapon", "HaftRing", 0.26, 0.1, 0.26, x, 3.8 - step * 1.3, 0, GOLD, { 0, 45, 0 })
+		f:add("Weapon", "HaftRing", 0.25, 0.12, 0.25, x, 4.1 - step * 1.4, 0, GOLD_LIGHT, { 0, 45, 0 })
 	end
-	f:add("Weapon", "Butt", 0.13, 0.7, 0.13, x, 4.9, 0, ROSE, { 0, 45, 0 }, "neon")
-	f:add("Weapon", "Collar", 0.36, 0.7, 0.42, x, -1.0, 0, NIGHT_LIGHT)
-	f:add("Weapon", "CollarGem", 0.4, 0.26, 0.26, x, -1.0, 0, ROSE, { 45, 0, 0 }, "neon")
-	f:add("Weapon", "BackSpike", 0.12, 0.2, 0.8, x, -1.1, 0.56, GOLD, { -14, 0, 0 })
-	for step = 0, 6 do
-		local angle = math.rad(step * 15)
-		local out, up = sin(angle + 0.12) * 2.6, 2.6 - cos(angle) * 2.6
-		local thick = 0.62 - step * 0.075
-		f:add("Weapon", "Blade", 0.12, thick, 0.76, x, -1.3 + up * 0.9, -out, NIGHT, { step * 15, 0, 0 })
-		f:add("Weapon", if step == 3 then "Edge" else "BladeEdge", 0.08, 0.12, 0.76, x, -1.3 + up * 0.9 + thick / 2, -out, if step < 5 then ROSE else ROSE_LIGHT, { step * 15, 0, 0 }, "neon")
+	Figure.shard(f, "Weapon", "Butt", at(x, 4.76, 0), at(x, 5.5, 0), 0.2, 0.14, GOLD, across)
+	f:add("Weapon", "Neck", 0.3, 0.8, 0.36, x, -1.0, 0, GOLD)
+	f:add("Weapon", "NeckGem", 0.36, 0.24, 0.24, x, -0.9, 0, ROSE, { 45, 0, 0 }, "neon")
+	for _, thorn in { { 0.16, -0.7, 0.86, -0.3 }, { 0.16, -1.2, 0.74, -1.5 }, { -0.14, -0.6, -0.6, -0.1 } } do
+		Figure.shard(f, "Weapon", "NeckThorn", at(x, thorn[2], thorn[1]), at(x, thorn[4], thorn[3]), 0.3, 0.13, GOLD_LIGHT, across)
 	end
-	f:add("Weapon", "Vine", 0.24, 0.1, 0.24, x, -0.4, 0, GOLD, { 20, 0, 0 })
+	local blade = Figure.smooth({ at(x, -1.3, 0.05), at(x, -2.1, -0.5), at(x, -2.3, -1.6), at(x, -1.7, -2.7) }, 7)
+	for index = 1, #blade - 1 do
+		local a, b = blade[index], blade[index + 1]
+		local middle, wide = a:Lerp(b, 0.5), 0.66 - index * 0.055
+		local frame = CFrame.lookAt(middle, b, at(0, 1, 0))
+		Figure.put(f, f:add("Weapon", "Blade", 0.15, wide, (b - a).Magnitude + 0.14, 0, 0, 0, if index % 2 == 0 then GOLD else GOLD_LIGHT), "Weapon", frame)
+		-- The cutting edge is on the inside of the hook.
+		Figure.put(f, f:add("Weapon", if index == 4 then "Edge" else "BladeEdge", 0.09, 0.13, (b - a).Magnitude + 0.1, 0, 0, 0, ROSE, nil, "neon"), "Weapon", frame * CFrame.new(0, wide / 2, 0))
+	end
+	local tip = blade[#blade]
+	Figure.shard(f, "Weapon", "BladeTip", tip + at(0, -0.02, 0.1), at(x, -0.7, -3.35), 0.36, 0.13, GOLD_LIGHT, across)
+	Figure.shard(f, "Weapon", "BladeFork", tip + at(0, -0.1, 0.2), at(x, -2.1, -3.7), 0.34, 0.13, GOLD, across)
+	Figure.shard(f, "Weapon", "BladeFork", blade[5], at(x, -3.0, -2.6), 0.34, 0.13, GOLD, across)
+	Figure.shard(f, "Weapon", "BladeFork", blade[4], at(x, -1.2, -1.6), 0.28, 0.13, GOLD_LIGHT, across)
 	Figure.turnWeapon(f)
 	calm(f, Figure.UPRIGHT, 10, flap(1, 7))
 	Moves.cleave(f)
-	table.insert(luminaries, f:finish(7.3))
+	table.insert(luminaries, f:finish(7.4))
 end
 
 -- Asahi: a dawn warden. Flaxen hair, white and vermilion silk, a sun disc and a very long curved blade. --------------
@@ -423,7 +555,7 @@ do
 	-- Steadfast: amber eyes, a red mark on the brow.
 	face(f, {
 		skin = SKIN, shade = hex("e4b698"), iris = hex("d88a1e"), brow = hex("b08a42"), eye = { 0.33, 0.27, 0.3, 0.01, 7 }, lash = "wing", lid = 0.08, lidColor = hex("d8604a"),
-		brows = { 0.34, 0.055, 12, 0.04 }, nose = "small", mouth = "lips", mouthWidth = 0.15, lip = hex("b83c34"), lipLight = hex("d85a4a"), chin = { 0.56, 0.1 },
+		brows = { 0.34, 0.055, 12, 0.04 }, nose = "small", mouth = "lips", mouthWidth = 0.15, lip = hex("b83c34"), lipLight = hex("d85a4a"), chin = { 0.56, 0.1 }, soft = true,
 	})
 	f:add("Head", "Mark", 0.09, 0.2, 0.03, 0, 5.52, -0.565, RED)
 	hair(f, HAIR, hex("c49c50"), { { -0.42, 5.7, -0.6, 0.4, 0.58, -14 }, { 0.02, 5.84, -0.62, 0.36, 0.38, 4, HAIR_LIGHT }, { 0.42, 5.7, -0.6, 0.4, 0.58, 14 }, { 0.7, 4.7, -0.42, 0.2, 1.7, 4, HAIR_LIGHT }, { -0.7, 4.7, -0.42, 0.2, 1.7, -4, HAIR_LIGHT } })

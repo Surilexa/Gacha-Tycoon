@@ -109,7 +109,7 @@ local function describe(panel, id, spares, state, actions)
 		local price, tier = GameConfig.Dust.Price[item.Rarity], Formulas.tierWith(item.Rarity)
 		-- Ultimate heroes and Mythic gear open with the tier that has them.
 		local locked = state.best < GameConfig.Tiers[tier].Zone
-		line("No luck involved: dust buys exactly this item. Top heroes you summon twice give some dust too.", 12, Theme.Muted, 14, 176, PANEL - 28, 48, { TextWrapped = true })
+		line("Buy this item with dust.", 12, Theme.Muted, 14, 176, PANEL - 28, 48, { TextWrapped = true })
 		local buy = Theme.button(if locked then "🔒 Tier " .. tier else Formulas.short(price) .. " dust", if not locked and state.dust >= price then Theme.Good else Theme.Off, UDim2.new(0, 12, 1, -54), UDim2.new(1, -24, 0, 42), function()
 			actions.request("buyWithDust", { id = id }, function(prize)
 				Reveal.play({ prize })
@@ -385,8 +385,8 @@ function Forge.draw(content, state, actions)
 	end
 	if #ids == 0 then
 		local message = if any then "Nothing here with this filter." elseif tab == "companion"
-			then "Nothing spare yet. Copies that raised a star level stay with the companion."
-			else "Nothing spare yet. Your team's best gear is always kept out of this list."
+			then "No duplicates yet. Copies used for stars do not count."
+			else "No duplicates yet. Your team's best gear is not shown."
 		text(message, 14, Theme.Muted, UDim2.fromOffset(20, 200), UDim2.fromOffset(404, 50), { TextXAlignment = CENTER, TextWrapped = true, Parent = content })
 	end
 	return list

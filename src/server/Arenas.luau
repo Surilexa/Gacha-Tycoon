@@ -7,9 +7,11 @@ local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.GameConfig)
 local Formulas = require(Shared.Formulas)
+local Clock = require(script.Parent.Clock)
 local Drops = require(script.Parent.Drops)
 local Groups = require(script.Parent.Groups)
 local Mobs = require(script.Parent.Mobs)
+local Profiles = require(script.Parent.Profiles)
 
 local SPACING = 800 -- far enough apart that nobody sees or reaches another arena
 local FLOOR = Vector3.new(210, 8, 210)
@@ -20,8 +22,31 @@ local where = {} -- [player] = arena
 local usedSpots = {}
 local folder
 
+Arenas.onMoved = nil -- set by Battle: function(player, seconds) when their time jumps by this much, because every arena has its own
+
 function Arenas.of(player)
 	return where[player]
+end
+
+-- The time in the arena a player is in.
+function Arenas.now(player)
+	local arena = where[player]
+	return if arena then Clock.now(arena.clock) else os.clock()
+end
+
+-- Sets how fast an arena runs: the slowest speed that somebody in it picked.
+function Arenas.updatePace(arena)
+	local pace = math.huge
+	for player in arena.players do
+		local profile = Profiles.get(player)
+		pace = math.min(pace, if profile then Formulas.pace(profile.data) else math.huge)
+	end
+	pace = if pace < math.huge then pace else GameConfig.Speed.Base
+	Clock.setPace(arena.clock, pace)
+	for player in arena.players do
+		player:SetAttribute("Pace", pace)
+	end
+	return pace
 end
 
 -- Sends a remote to everyone who can see what happens in an arena.
@@ -38,7 +63,7 @@ local function open(key, zone, player)
 	end
 	usedSpots[spot] = true
 	-- center is the middle of the ground.
-	local arena = { key = key, zone = zone, spot = spot, center = Vector3.new(spot * SPACING, 0, 0), players = { [player] = true }, crowd = 1, mobs = {}, open = true }
+	local arena = { key = key, zone = zone, spot = spot, center = Vector3.new(spot * SPACING, 0, 0), players = { [player] = true }, crowd = 1, mobs = {}, open = true, clock = Clock.new() }
 	arenas[key] = arena
 	local floor = Instance.new("Part")
 	floor.Name = "Floor" .. spot
@@ -68,6 +93,7 @@ local function leave(player)
 		arena.floor:Destroy()
 	else
 		Mobs.forget(arena, player)
+		Arenas.updatePace(arena)
 	end
 end
 
@@ -94,8 +120,11 @@ function Arenas.enter(player, zone)
 	end
 	-- The old arena closes after the new one is ready, so the player always has ground under them.
 	Drops.collectAll(player)
+	local before = Arenas.now(player)
 	leave(player)
 	where[player] = arena
+	Arenas.updatePace(arena)
+	Arenas.onMoved(player, Arenas.now(player) - before)
 	player:SetAttribute("Zone", zone)
 	player:SetAttribute("Center", arena.center)
 	place(player)

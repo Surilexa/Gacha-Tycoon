@@ -4,11 +4,12 @@ local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 local Formulas = require(game:GetService("ReplicatedStorage").Shared.Formulas)
-local ArtifactModels = require(game:GetService("ReplicatedStorage").Shared.ArtifactModels)
+local OutfitModels = require(game:GetService("ReplicatedStorage").Shared.OutfitModels)
 local GearModels = require(script.Parent.GearModels)
 local Glyphs = require(script.Parent.Glyphs)
 local Rig = require(script.Parent.Rig)
 local Sounds = require(script.Parent.Sounds)
+local Spin = require(script.Parent.Spin)
 
 local Theme = {
 	Night = Color3.fromRGB(19, 18, 34),
@@ -249,7 +250,7 @@ function Theme.levelButton(id, owned, position, size, live, onClick)
 	button.Name = "LevelUp"
 	local lesson -- the level of the next ability
 	for _, index in Formulas.abilityOrder(id) do
-		local level = GameConfig.AbilityLevels[index]
+		local level = Formulas.abilityLevel(id, index)
 		if level > owned.level then
 			lesson = math.min(lesson or level, level)
 		end
@@ -427,62 +428,168 @@ function Theme.creature(name)
 	return view
 end
 
--- How to look at an artifact of each slot: the middle of it, how much has to fit, and from where.
+-- How to look at an outfit piece of each slot: the middle of it, how much has to fit, and from where.
 local VIEWS = {
-	Hat = { Vector3.new(0, 0.75, 0), 3.1, Vector3.new(0.5, 0.35, -1) },
-	Necklace = { Vector3.new(0, -0.7, -0.5), 1.9, Vector3.new(0.2, 0.1, -1) },
-	Bracelet = { Vector3.new(0, 0.1, 0), 2, Vector3.new(-1, 0.4, -0.5) },
-	Weapon = { Vector3.new(0, 0.3, 0), 6.6, Vector3.new(0.25, 0, 1) },
 	Head = { Vector3.new(0, 0.85, 0), 4, Vector3.new(0.45, 0.3, -1) },
 	Face = { Vector3.new(0, 0.1, -0.4), 2.2, Vector3.new(0.35, 0.12, -1) },
+	Weapon = { Vector3.new(0, 0.2, 0), 6.4, Vector3.new(0.3, 0.1, 1) },
 	Hand = { Vector3.new(0, 0.6, 0), 1.9, Vector3.new(0.4, 0.25, -1) },
 	Back = { Vector3.new(0, 0.6, 0), 9.5, Vector3.new(0.15, 0.05, 1) },
 	Outfit = { Vector3.new(0, -2, 0), 5.2, Vector3.new(0.4, 0.15, -1) },
+	Neck = { Vector3.new(0, -0.05, 0), 1.9, Vector3.new(0.25, 0.25, -1) },
+	Legs = { Vector3.new(0, -2.2, 0), 3.4, Vector3.new(0.4, 0.2, -1) },
+	Feet = { Vector3.new(0, -3.2, 0), 3.4, Vector3.new(0.6, 0.3, -1) },
+	-- Some are better seen another way than the rest of their slot.
+	Head_SatinBow = { Vector3.new(0, 0, 0.3), 3.2, Vector3.new(0.5, 0.2, 1) },
+	Outfit_RibbonHoodie = { Vector3.new(0, -1.3, 0), 4.2, Vector3.new(0.4, 0.15, -1) },
+	Outfit_NightBat = { Vector3.new(0, -1, 0), 3.7, Vector3.new(0.4, 0.15, -1) },
+	Outfit_SignalRunner = { Vector3.new(0, -1, 0), 3.7, Vector3.new(0.4, 0.15, -1) },
+	Head_NightBat = { Vector3.new(0, 0.2, 0), 2.9, Vector3.new(0.45, 0.2, -1) },
+	Head_SignalHood = { Vector3.new(0, 0.1, 0), 2.6, Vector3.new(0.55, 0.2, -1) },
+	Outfit_Foxfire = { Vector3.new(0, -1.5, 0), 4.6, Vector3.new(0.4, 0.15, -1) },
+	Head_Foxfire = { Vector3.new(0, 0.6, 0), 3, Vector3.new(0.35, 0.15, -1) },
+	Back_NineFlames = { Vector3.new(0, 0.9, 0), 8, Vector3.new(0.15, 0.1, 1) },
+	Legs_SignalRunner = { Vector3.new(0, -2.7, 0), 3.6, Vector3.new(0.4, 0.15, -1) },
 }
+-- From where the pieces of sets and the hairstyles are seen. How far away follows from their size.
+local MESH_VIEWS = { Hair = Vector3.new(0.5, 0.15, -1), Back = Vector3.new(0.45, 0.1, 1), Head = Vector3.new(0.4, 0.2, -1) }
 
--- A small 3D view of an artifact or accessory. Dark while it has not been found.
-function Theme.artifactPicture(id, position, size, found)
-	local artifact = Formulas.getArtifact(id) or Formulas.getAccessory(id)
-	local view = VIEWS[artifact.Slot]
+local function viewOf(item)
+	local middle, size = OutfitModels.box(item.Id)
+	if not middle then
+		return VIEWS[item.Id] or VIEWS[item.Slot]
+	end
+	local room = if item.Slot == "Hair" then 1.08 else 1.25 -- the front of blocky pieces comes closer to the camera
+	return { middle, math.max(size.Y, size.X * 0.95, size.Z * 0.8) * room, MESH_VIEWS[item.Slot] or Vector3.new(0.45, 0.15, -1) }
+end
+
+local SKIN = Color3.fromRGB(226, 196, 178) -- of the mannequins
+
+-- A mannequin of the usual size in these looks, with the middle of its head at the origin.
+local function mannequin(looks)
+	local model = Instance.new("Model")
+	local function limb(name, size, x, y, shape)
+		local part = OutfitModels.shape({ size = size, color = SKIN, shape = shape }, 1)
+		part.Name, part.CFrame, part.Parent = name, CFrame.new(x, y, 0), model
+	end
+	limb("Head", Vector3.one * 1.2, 0, 0, "Ball")
+	limb("UpperTorso", Vector3.new(2, 1.6, 1), 0, -1.4)
+	limb("LowerTorso", Vector3.new(2, 0.4, 1), 0, -2.4)
+	for side, x in { Left = -1, Right = 1 } do
+		limb(side .. "UpperArm", Vector3.new(1, 1.17, 1), x * 1.5, -1.23)
+		limb(side .. "LowerArm", Vector3.new(1, 1.05, 1), x * 1.5, -1.82)
+		limb(side .. "Hand", Vector3.new(1, 0.3, 1), x * 1.5, -2.45)
+		limb(side .. "UpperLeg", Vector3.new(1, 1.2, 1), x * 0.5, -3.02)
+		limb(side .. "LowerLeg", Vector3.new(1, 1.2, 1), x * 0.5, -3.8)
+		limb(side .. "Foot", Vector3.new(1, 0.3, 1), x * 0.5, -4.45)
+	end
+	OutfitModels.dress(model, looks)
+	return model
+end
+
+-- Long lists show many models, and every one costs memory. So a picture is only filled once it is close to the visible part of its list,
+-- and emptied again when it is far away.
+local pictures = {} -- { view, fill = adds the models, added, list, full }
+local function look(entry)
+	local view = entry.view
+	entry.list = entry.list or view:FindFirstAncestorOfClass("ScrollingFrame")
+	local list, away = entry.list, 0 -- how many lists long the way to it is
+	if list and list.AbsoluteSize.Y > 0 then
+		local offset = view.AbsolutePosition + view.AbsoluteSize / 2 - list.AbsolutePosition
+		away = math.max(-offset.X / list.AbsoluteSize.X, offset.X / list.AbsoluteSize.X - 1, -offset.Y / list.AbsoluteSize.Y, offset.Y / list.AbsoluteSize.Y - 1)
+	end
+	if away < 0.5 and not entry.full then
+		entry.full = true
+		entry.fill(view)
+	elseif away > 2 and entry.full then
+		entry.full = false
+		for _, child in view:GetChildren() do
+			if child:IsA("PVInstance") then
+				child:Destroy()
+			end
+		end
+	end
+end
+
+local function whenSeen(view, fill)
+	local entry = { view = view, fill = fill, added = os.clock() }
+	table.insert(pictures, entry)
+	task.defer(function()
+		if view.Parent then
+			look(entry)
+		end
+	end)
+	return view
+end
+
+-- A mannequin that wears all of these outfit pieces, from the front and a little to the side.
+function Theme.setPicture(pieces, position, size)
+	local looks = {}
+	for _, piece in pieces do
+		looks[piece.Slot] = piece.Id
+	end
+	local camera, middle, way = Instance.new("Camera"), Vector3.new(0, -1.9, 0), Vector3.new(0.45, 0.12, -1)
+	camera.FieldOfView = 30
+	camera.CFrame = CFrame.lookAt(middle + way.Unit * 13.4, middle)
+	return whenSeen(make("ViewportFrame", {
+		Name = "Mannequin", BackgroundTransparency = 1, Position = position, Size = size, Ambient = Color3.fromRGB(190, 185, 200),
+		LightColor = Color3.fromRGB(255, 246, 230), LightDirection = Vector3.new(-0.6, -1, 1), CurrentCamera = camera,
+	}, { camera }), function(view)
+		mannequin(looks).Parent = view
+	end)
+end
+
+-- A small 3D view of an outfit piece.
+function Theme.outfitPicture(id, position, size)
+	local item = Formulas.getAccessory(id)
+	local view = viewOf(item)
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
 	camera.CFrame = CFrame.lookAt(view[1] + view[3].Unit * view[2] * 1.9, view[1])
-	local color = Theme.rarityColor(artifact.Rarity)
-	local viewport = make("ViewportFrame", {
+	local color = Theme.rarityColor(item.Rarity)
+	local viewport = whenSeen(make("ViewportFrame", {
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Ambient = Color3.fromRGB(190, 185, 200),
 		LightColor = Color3.fromRGB(255, 246, 230),
 		LightDirection = -view[3] + Vector3.new(0.4, -1, 0),
-		ImageColor3 = if found == false then Color3.new(0.08, 0.08, 0.12) else Color3.new(1, 1, 1),
 		CurrentCamera = camera,
-	}, { camera })
-	for _, piece in ArtifactModels.build(id, 1) do
-		piece.part.CFrame = if artifact.Slot == "Weapon" then CFrame.Angles(0, 0, math.rad(-35)) * piece.frame else piece.frame
-		piece.part.Parent = viewport
-	end
-	return Theme.frame(color:Lerp(Theme.Night, if found == false then 0.88 else 0.68), position, size, {
+	}, { camera }), function(viewport)
+		for _, piece in OutfitModels.build(id, 1) do
+			-- Weapons lie from corner to corner.
+			piece.part.CFrame = if item.Slot == "Weapon" then CFrame.Angles(0, 0, math.rad(-40)) * piece.frame else piece.frame
+			piece.part.Parent = viewport
+		end
+		if item.Slot == "Hair" then
+			OutfitModels.shape({ size = Vector3.one * 1.2, color = SKIN, shape = "Ball" }, 1).Parent = viewport
+		end
+	end)
+	return Theme.frame(color:Lerp(Theme.Night, 0.68), position, size, {
 		make("UICorner", { CornerRadius = UDim.new(0.14, 0) }),
-		Theme.stroke(color, 1.5, if found == false then 0.7 else 0.2),
+		Theme.stroke(color, 1.5, 0.2),
 		viewport,
 	}, { ClipsDescendants = true })
 end
 
 -- Characters take a moment to load from Roblox and are then kept. This one waits. When Roblox has none, a player who is here
 -- is copied as they stand. Returns nil when that does not work either.
-local bodies = {} -- [user id] = the character without artifacts
-local function bodyOf(userId)
-	if not bodies[userId] then
-		local ok, model = pcall(Players.CreateHumanoidModelFromUserId, Players, userId)
-		bodies[userId] = if ok then model else nil
+local bodies = {} -- [user id, and "+" for the body that clothes are made for] = the character without an outfit
+local function bodyOf(userId, dressed)
+	local key = userId .. if dressed then "+" else ""
+	if not bodies[key] then
+		local ok, model = pcall(function()
+			local look = Players:GetHumanoidDescriptionFromUserId(userId)
+			return Players:CreateHumanoidModelFromDescription(if dressed then OutfitModels.withBody(look) else look, Enum.HumanoidRigType.R15)
+		end)
+		bodies[key] = if ok then model else nil
 	end
 	local player = Players:GetPlayerByUserId(userId)
-	local character = if bodies[userId] then nil else player and player.Character
+	local character = if bodies[key] then nil else player and player.Character
 	if character then
 		character.Archivable = true -- characters cannot be copied otherwise
 		return character:Clone()
 	end
-	return bodies[userId]
+	return bodies[key]
 end
 
 -- A round picture of a player's own face, in a gold ring. A plain smiling head stands in until the character is there.
@@ -533,16 +640,9 @@ function Theme.face(userId, pixels)
 	}, { Name = "FaceIcon" })
 end
 
--- Moves a camera around a character. It rests at the front, as that is where most of what they wear is.
-local turning = {} -- { viewport, camera, root, added }
-local function lookAround(entry, now)
-	local part = now % 14 / 14
-	local angle = 0.25 + (part - 0.6 * math.sin(2 * math.pi * part) / (2 * math.pi)) * 2 * math.pi
-	entry.camera.CFrame = entry.root * CFrame.lookAt(Vector3.new(math.sin(angle) * 13.4, 1.4, -math.cos(angle) * 13.4), Vector3.new(0, 0.25, 0))
-end
-
--- A player's own character with these artifacts and accessories on, turning around slowly. The frame starts empty.
-function Theme.character(userId, looks, position, size)
+-- A player's own character with this outfit on, turning around slowly. With hands "small" the player can spin it, and with "large" also
+-- zoom in (see Spin). The frame starts empty.
+function Theme.character(userId, looks, position, size, hands)
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 30
 	local world = Instance.new("WorldModel")
@@ -556,19 +656,22 @@ function Theme.character(userId, looks, position, size)
 		LightDirection = Vector3.new(-0.6, -1, 1),
 		CurrentCamera = camera,
 	}, { camera, world })
+	if hands then
+		local button = make("TextButton", { Name = "Spin", Quiet = true, Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = viewport })
+		Spin.handle(button, hands == "large")
+	end
 	task.spawn(function()
-		local body = bodyOf(userId)
+		local body = bodyOf(userId, OutfitModels.needsBody(looks))
 		if not body then
 			Theme.text("Character not available", 12, Theme.Muted, UDim2.new(), UDim2.fromScale(1, 1), { TextXAlignment = Enum.TextXAlignment.Center, Parent = viewport })
 			return
 		end
 		local model = body:Clone()
 		model.Parent = world
-		ArtifactModels.dress(model, looks)
+		OutfitModels.dress(model, looks)
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root then
-			table.insert(turning, { viewport = viewport, camera = camera, root = root.CFrame, added = os.clock() })
-			lookAround(turning[#turning], os.clock())
+			Spin.add(viewport, camera, root.CFrame, hands == "large")
 		end
 	end)
 	return viewport
@@ -631,23 +734,32 @@ function Theme.odds(value)
 	return digits .. "%"
 end
 
--- One button for each place on the body an accessory can go, with how many of those the player has.
-function Theme.accessoryTabs(chosen, state, position, width, onPick)
-	local row = make("Frame", { Name = "AccessoryTabs", BackgroundTransparency = 1, Position = position, Size = UDim2.fromOffset(width, 30) })
-	local each = width / #GameConfig.AccessorySlots
-	for index, slot in GameConfig.AccessorySlots do
-		local all, found = 0, 0
-		for _, accessory in GameConfig.Accessories do
-			if accessory.Slot == slot.Name then
-				all += 1
-				found += if state.accessories.owned[accessory.Id] then 1 else 0
-			end
-		end
-		local button = Theme.button(string.format("%s  %d/%d", slot.Name, found, all), if slot.Name == chosen then Theme.Accent else Theme.Row, UDim2.fromOffset((index - 1) * each, 0), UDim2.fromOffset(each - 4, 30), function()
-			onPick(slot.Name)
+-- One button for each place on the body an outfit piece can go, with how many of those the player has. columns is how many
+-- stand beside each other. first and last are more buttons, before and after those.
+function Theme.accessoryTabs(chosen, state, position, width, onPick, columns, first, last)
+	local tabs, found, all = {}, {}, {}
+	for _, accessory in Formulas.accessoriesByRarity() do
+		all[accessory.Slot] = (all[accessory.Slot] or 0) + 1
+		found[accessory.Slot] = (found[accessory.Slot] or 0) + (if state.accessories.owned[accessory.Id] then 1 else 0)
+	end
+	for _, name in first or {} do
+		table.insert(tabs, { name = name, label = name })
+	end
+	for _, slot in GameConfig.AccessorySlots do
+		table.insert(tabs, { name = slot.Name, label = string.format("%s\n%d/%d", slot.Label or slot.Name, found[slot.Name] or 0, all[slot.Name] or 0) })
+	end
+	for _, name in last or {} do
+		table.insert(tabs, { name = name, label = name })
+	end
+	columns = columns or #tabs
+	local each = width / columns
+	local row = make("Frame", { Name = "AccessoryTabs", BackgroundTransparency = 1, Position = position, Size = UDim2.fromOffset(width, math.ceil(#tabs / columns) * 34 - 4) })
+	for index, tab in tabs do
+		local button = Theme.button(tab.label, if tab.name == chosen then Theme.Accent else Theme.Row, UDim2.fromOffset((index - 1) % columns * each, (index - 1) // columns * 34), UDim2.fromOffset(each - 4, 30), function()
+			onPick(tab.name)
 		end)
-		button.Name = "Accessories" .. slot.Name
-		button.Label.TextSize = 12
+		button.Name = "Accessories" .. tab.name
+		button.Label.TextSize = if each < 52 then 10 else 11
 		button.Parent = row
 	end
 	return row
@@ -718,12 +830,13 @@ function Theme.animate(now)
 			table.remove(sheens, index)
 		end
 	end
-	for index = #turning, 1, -1 do
-		local entry = turning[index]
-		if entry.viewport.Parent then
-			lookAround(entry, now)
+	Spin.step(now)
+	for index = #pictures, 1, -1 do
+		local entry = pictures[index]
+		if entry.view.Parent and entry.view:IsDescendantOf(game) then
+			look(entry)
 		elseif now - entry.added > 5 then
-			table.remove(turning, index)
+			table.remove(pictures, index)
 		end
 	end
 	for index = #rainbows, 1, -1 do

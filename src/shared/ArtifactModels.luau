@@ -1,7 +1,7 @@
 -- What each artifact looks like, built from smooth blocks. The server puts them on characters, and the
 -- menus show them.
--- Each piece is measured from a spot on the body: the middle of the head, the top of the chest, the wrist, or the middle of
--- the back. Everything faces -Z, for a body part of ordinary size.
+-- Each piece is measured from a spot on the body: the middle of the head, the top of the chest, the wrist, the front of
+-- the belt or the middle of the back. Everything faces -Z, for a body part of ordinary size.
 local AccessoryLooks = require(script.Parent.AccessoryLooks)
 local hex = Color3.fromHex
 
@@ -37,6 +37,14 @@ local function band(color, height, y, look)
 	return { 1.14, height, 1.14, 0, y, 0, color, look = look }
 end
 
+-- A bag that hangs from the belt: its body, a flap over the front, and what makes it special.
+local function pouch(body, flap, trim, extra)
+	return table.move(extra, 1, #extra, 6, {
+		{ 0.78, 0.56, 0.4, 0, -0.16, -0.22, body }, { 0.62, 0.16, 0.36, 0, -0.5, -0.22, body }, { 0.82, 0.3, 0.44, 0, 0.12, -0.22, flap },
+		{ 0.14, 0.34, 0.1, 0.24, 0.34, -0.04, trim }, { 0.14, 0.34, 0.1, -0.24, 0.34, -0.04, trim },
+	})
+end
+
 -- Common: a traveller with nothing but a stick.
 local STRAW, STRAW_DARK, WOOD, WOOD_DARK, RED = hex("e0bd72"), hex("b98f48"), hex("9b6b3f"), hex("6d4627"), hex("b8432f")
 add("Hat", "Common", ring({
@@ -46,6 +54,8 @@ add("Hat", "Common", ring({
 add("Necklace", "Common", necklace(WOOD, 0.2, { { 0.26, 0.26, 0.2, 0, -1.0, -0.6, RED }, { 0.1, 0.4, 0.1, 0, -1.3, -0.6, RED } }))
 add("Bracelet", "Common", { band(STRAW_DARK, 0.12, 0.14), band(STRAW, 0.12, 0), band(STRAW_DARK, 0.12, -0.14), { 0.24, 0.24, 0.24, -0.6, 0, 0, RED, turn = { 45, 0, 0 } } })
 add("Weapon", "Common", { { 0.2, 1.1, 0.24, 0, 2.2, 0, WOOD_DARK }, { 0.5, 0.14, 0.4, 0, 1.6, 0, WOOD_DARK }, { 0.24, 3.4, 0.4, 0, -0.1, 0, WOOD }, { 0.24, 0.3, 0.3, 0, -1.9, 0, WOOD, turn = { 45, 0, 0 } } })
+
+add("Pouch", "Common", pouch(WOOD, WOOD_DARK, STRAW_DARK, { { 0.26, 0.24, 0.05, 0.16, -0.24, -0.43, RED, turn = { 0, 0, 12 } }, { 0.84, 0.07, 0.46, 0, -0.03, -0.22, STRAW }, { 0.16, 0.16, 0.12, 0, -0.03, -0.46, STRAW, turn = { 0, 0, 45 } } }))
 
 -- Uncommon: a hunter of the green wood.
 local LEAF, LEAF_LIGHT, LEATHER, FANG, IRON = hex("3f7d4a"), hex("79b85f"), hex("6a4a36"), hex("f2ead6"), hex("b9c2cf")
@@ -73,6 +83,11 @@ do -- two short blades, crossed
 	add("Weapon", "Uncommon", pieces)
 end
 
+add("Pouch", "Uncommon", pouch(LEATHER, LEAF, LEATHER, {
+	{ 0.3, 0.14, 0.06, 0.1, 0.02, -0.46, LEAF_LIGHT, turn = { 0, 0, 35 } }, { 0.3, 0.14, 0.06, -0.1, 0.02, -0.46, LEAF_LIGHT, turn = { 0, 0, -35 } }, { 0.12, 0.12, 0.1, 0, -0.06, -0.47, FANG, turn = { 0, 0, 45 } },
+	{ 0.14, 0.36, 0.14, 0.44, -0.24, -0.2, FANG, turn = { 0, 0, 10 } },
+}))
+
 -- Rare: plate and ice from the north.
 local STEEL, STEEL_DARK, ICE, ICE_LIGHT, FUR = hex("8fa3bd"), hex("4f6079"), hex("62c4ff"), hex("d2f1ff"), hex("eef2f6")
 add("Hat", "Rare", {
@@ -91,6 +106,11 @@ add("Weapon", "Rare", {
 	{ 0.6, 3.2, 0.16, 0, -0.05, 0, ICE_LIGHT }, { 0.16, 3.0, 0.22, 0, 0.05, 0, ICE, look = "neon" }, { 0.43, 0.43, 0.16, 0, -1.66, 0, ICE_LIGHT, turn = { 0, 0, 45 } }, { 0.2, 0.5, 0.14, 0.38, 0.7, 0, ICE, turn = { 0, 0, -30 } }, { 0.2, 0.5, 0.14, -0.38, 0.0, 0, ICE, turn = { 0, 0, 30 } },
 })
 
+add("Pouch", "Rare", pouch(STEEL_DARK, STEEL, FUR, {
+	{ 0.86, 0.12, 0.48, 0, 0.28, -0.22, FUR }, { 0.24, 0.24, 0.12, 0, -0.04, -0.46, ICE, turn = { 0, 0, 45 }, look = "neon" }, { 0.1, 0.1, 0.16, 0, -0.04, -0.46, ICE_LIGHT, turn = { 0, 0, 45 }, look = "neon" },
+	{ 0.1, 0.3, 0.1, 0.2, -0.68, -0.22, ICE_LIGHT }, { 0.1, 0.22, 0.1, -0.16, -0.66, -0.22, ICE },
+}))
+
 -- Epic: night, moons and violet fire.
 local NIGHT, NIGHT_LIGHT, MOON, VIOLET, SILVER = hex("2b2146"), hex("4c3a7a"), hex("f4e3a4"), hex("b06cff"), hex("cfd3e6")
 add("Hat", "Epic", {
@@ -107,6 +127,11 @@ add("Weapon", "Epic", { -- a scythe
 	{ 0.9, 0.44, 0.12, -0.56, 2.5, 0, SILVER, turn = { 0, 0, 6 } }, { 0.9, 0.36, 0.12, -1.28, 2.32, 0, SILVER, turn = { 0, 0, 24 } }, { 0.8, 0.24, 0.12, -1.9, 1.94, 0, SILVER, turn = { 0, 0, 42 } }, { 0.5, 0.12, 0.12, -2.3, 1.5, 0, VIOLET, turn = { 0, 0, 58 }, look = "neon" },
 	{ 0.9, 0.1, 0.16, -0.58, 2.28, 0, VIOLET, turn = { 0, 0, 6 }, look = "neon" }, { 0.86, 0.1, 0.16, -1.22, 2.13, 0, VIOLET, turn = { 0, 0, 24 }, look = "neon" },
 })
+
+add("Pouch", "Epic", pouch(NIGHT, NIGHT_LIGHT, SILVER, {
+	{ 0.84, 0.06, 0.46, 0, -0.04, -0.22, VIOLET, look = "neon" }, { 0.3, 0.3, 0.08, 0, -0.08, -0.46, MOON, turn = { 0, 0, 45 }, look = "neon" }, { 0.22, 0.22, 0.1, 0.07, -0.04, -0.47, NIGHT, turn = { 0, 0, 45 } },
+	{ 0.1, 0.1, 0.08, 0.26, -0.34, -0.42, MOON, turn = { 0, 0, 45 }, look = "neon" }, { 0.07, 0.07, 0.08, -0.26, -0.3, -0.42, VIOLET, turn = { 0, 0, 45 }, look = "neon" },
+}))
 
 -- Legendary: gold and sunlight.
 local GOLD, GOLD_LIGHT, GOLD_DARK, SUN, WHITE = hex("eeb740"), hex("ffe08a"), hex("a8741f"), hex("ffc24a"), hex("fffaf0")
@@ -134,6 +159,11 @@ add("Weapon", "Legendary", {
 	{ 1.0, 0.26, 0.28, 0.72, 1.92, 0, GOLD, turn = { 0, 0, 22 } }, { 1.0, 0.26, 0.28, -0.72, 1.92, 0, GOLD, turn = { 0, 0, -22 } }, { 0.3, 0.5, 0.24, 1.2, 2.28, 0, GOLD_LIGHT, turn = { 0, 0, -12 } }, { 0.3, 0.5, 0.24, -1.2, 2.28, 0, GOLD_LIGHT, turn = { 0, 0, 12 } },
 	{ 0.76, 3.5, 0.16, 0, -0.3, 0, WHITE }, { 0.22, 3.3, 0.24, 0, -0.2, 0, SUN, look = "neon" }, { 0.1, 3.5, 0.18, 0.42, -0.3, 0, GOLD_LIGHT, look = "neon" }, { 0.1, 3.5, 0.18, -0.42, -0.3, 0, GOLD_LIGHT, look = "neon" }, { 0.56, 0.56, 0.16, 0, -2.06, 0, WHITE, turn = { 0, 0, 45 } },
 })
+
+add("Pouch", "Legendary", pouch(hex("7a2430"), GOLD, GOLD_DARK, { -- so full that the coins show
+	{ 0.86, 0.08, 0.48, 0, -0.04, -0.22, GOLD_DARK }, { 0.34, 0.34, 0.1, 0, -0.04, -0.46, GOLD_LIGHT, turn = { 0, 0, 45 } }, { 0.34, 0.34, 0.1, 0, -0.04, -0.455, GOLD }, { 0.18, 0.18, 0.16, 0, -0.04, -0.46, SUN, turn = { 0, 0, 45 }, look = "neon" },
+	{ 0.26, 0.26, 0.08, 0.2, 0.32, -0.28, SUN, turn = { 20, 0, 20 }, look = "neon" }, { 0.26, 0.26, 0.08, -0.08, 0.36, -0.24, GOLD_LIGHT, turn = { -10, 0, 38 } }, { 0.24, 0.24, 0.08, -0.28, 0.3, -0.3, GOLD, turn = { 15, 0, -12 } }, { 0.82, 0.08, 0.42, 0, -0.44, -0.22, GOLD },
+}))
 
 -- Cosmetic accessories are drawn in their own file and have the same kind of ids.
 for id, pieces in AccessoryLooks.Looks do
@@ -205,6 +235,9 @@ local PLACES = {
 	Hat = { names = { "Head" }, axis = "Y", usual = 1.2, spot = middle },
 	Head = { names = { "Head" }, axis = "Y", usual = 1.2, spot = middle },
 	Face = { names = { "Head" }, axis = "Y", usual = 1.2, spot = middle },
+	Neck = { names = { "UpperTorso", "Torso" }, axis = "X", usual = 2, spot = function(size)
+		return CFrame.new(0, size.Y / 2, 0)
+	end },
 	Necklace = { names = { "UpperTorso", "Torso" }, axis = "X", usual = 2, spot = function(size)
 		return CFrame.new(0, size.Y / 2, 0)
 	end },
@@ -213,6 +246,10 @@ local PLACES = {
 	end },
 	Weapon = { names = { "UpperTorso", "Torso" }, axis = "X", usual = 2, spot = function(size)
 		return CFrame.new(0, 0, size.Z / 2 + 0.28) * CFrame.Angles(0, 0, math.rad(-42))
+	end },
+	-- On the front of the belt, to the left.
+	Pouch = { names = { "LowerTorso", "Torso" }, axis = "X", usual = 2, spot = function(size)
+		return CFrame.new(-size.X * 0.27, if size.Y > 1 then -size.Y * 0.42 else 0, -size.Z / 2)
 	end },
 	Back = { names = { "UpperTorso", "Torso" }, axis = "X", usual = 2, spot = function(size)
 		return CFrame.new(0, 0, size.Z / 2)
@@ -224,12 +261,19 @@ local PLACES = {
 }
 
 -- The avatar's own things that would poke through, by what is worn instead.
-local HIDES = { Hat = { "Hat" }, Head = { "Hat" }, Face = { "Face" }, Back = { "Back" }, Outfit = { "TShirt", "Shirt", "Pants", "Jacket", "Sweater", "Shorts", "LeftShoe", "RightShoe", "DressSkirt", "Front", "Waist" } }
+local HIDES = { Hat = { "Hat" }, Head = { "Hat" }, Face = { "Face" }, Back = { "Back" }, Outfit = { "TShirt", "Shirt", "Pants", "Jacket", "Sweater", "Shorts", "LeftShoe", "RightShoe", "DressSkirt", "Front", "Waist" },
+	Legs = { "Pants", "Shorts", "DressSkirt", "Waist" }, Feet = { "LeftShoe", "RightShoe" },
+	-- Hoods bring their own hair.
+	Head_NightBat = { "Hat", "Hair" }, Head_SignalHood = { "Hat", "Hair" } }
+-- Those that only cover the upper body leave the rest alone.
+for _, id in { "Outfit_RibbonHoodie", "Outfit_NightBat", "Outfit_SignalRunner" } do
+	HIDES[id] = { "TShirt", "Shirt", "Jacket", "Sweater", "Front" }
+end
 
 local function hideOwn(character, worn)
 	local hidden = {}
-	for slot, kinds in HIDES do
-		for _, kind in if worn[slot] then kinds else {} do
+	for slot, id in worn do
+		for _, kind in HIDES[id] or HIDES[slot] or {} do
 			hidden[kind] = true
 		end
 	end

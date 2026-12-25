@@ -4,12 +4,20 @@ local GameConfig = require(script.Parent.GameConfig)
 local Formulas = require(script.Parent.Formulas)
 
 local Achievements = {}
+local lasting = {} -- [outfit piece] = true for the ones that do not belong to a season
+local pieces = 0
+for _, accessory in GameConfig.Accessories do
+	if not accessory.Season then
+		lasting[accessory.Id] = true
+		pieces += 1
+	end
+end
 
 -- How much dust one gives, by its rarity.
 Achievements.Dust = { Common = 20, Uncommon = 60, Rare = 150, Epic = 500, Legendary = 1500, Ultimate = 4000 }
 
 -- The menus whose opening is noted, and the actions that are counted by name (in stats.menus and stats.did).
-Achievements.Menus = { "Companions", "Gacha", "Forge", "Upgrades", "Shop", "Pets", "Profile", "Artifacts", "Zones", "Rebirth", "Group", "Rewards" }
+Achievements.Menus = { "Companions", "Gacha", "Forge", "Upgrades", "Shop", "Pets", "Profile", "Outfit", "Zones", "Rebirth", "Group", "Rewards" }
 Achievements.Counted = { buyPerk = true, ultimate = true, wearAccessory = true, showcase = true, title = true, recycle = true, recycleAll = true, pickHero = true, buyWithDust = true }
 
 -- What each kind counts in a player's data.
@@ -127,32 +135,29 @@ function COUNTS.level(data)
 	end
 	return highest
 end
-function COUNTS.artifacts(data)
-	local count = 0
-	for _ in data.artifacts.owned do
-		count += 1
-	end
-	return count
-end
 function COUNTS.accessories(data)
 	local count = 0
-	for _ in data.accessories.owned do
-		count += 1
+	for id in data.accessories.owned do
+		count += if lasting[id] then 1 else 0
 	end
 	return count
 end
 function COUNTS.dressed(data)
 	local count = 0
-	for _ in data.artifacts.worn do
+	for _ in data.accessories.worn do
 		count += 1
 	end
 	return count
 end
 
 -- Each is { id, title, what to do, kind, how many, rarity }. Ids are saved in player data.
-local ultimates = 0
+-- Those for unlocking everyone do not ask for the heroes who only come in one season.
+local ultimates, heroes = 0, 0
 for _, companion in GameConfig.Companions do
-	ultimates += if companion.Rarity == "Ultimate" then 1 else 0
+	if not companion.Season then
+		ultimates += if companion.Rarity == "Ultimate" then 1 else 0
+		heroes += 1
+	end
 end
 Achievements.List = {}
 for _, entry in {
@@ -177,7 +182,7 @@ for _, entry in {
 	{ "ultimateUse1", "Center Stage", "Press the button of an ultimate yourself", "ultimatesUsed", 1, "Uncommon" },
 	{ "chests1", "X Marks the Spot", "Open a treasure chest", "chests", 1, "Uncommon" },
 	{ "chests25", "Treasure Hunter", "Open 25 treasure chests", "chests", 25, "Epic" },
-	{ "accessoryOn", "Mirror, Mirror", "Put on an accessory", "wearAccessory", 1, "Common" },
+	{ "accessoryOn", "Mirror, Mirror", "Put on an outfit piece", "wearAccessory", 1, "Common" },
 	{ "showcase1", "Show Off", "Put a hero on your profile", "showcase", 1, "Common" },
 	{ "title1", "Introduce Yourself", "Wear a title", "title", 1, "Common" },
 	{ "perk1", "Investor", "Buy a rebirth upgrade", "buyPerk", 1, "Rare" },
@@ -190,7 +195,7 @@ for _, entry in {
 	{ "legendary5", "Living Legend", "Unlock 5 Legendary heroes", "legendary", 5, "Legendary" },
 	{ "heroes5", "Good Company", "Unlock 5 heroes", "heroes", 5, "Common" },
 	{ "heroes15", "Recruiter", "Unlock 15 heroes", "heroes", 15, "Rare" },
-	{ "heroesAll", "Full House", "Unlock every hero", "heroes", #GameConfig.Companions, "Ultimate" },
+	{ "heroesAll", "Full House", "Unlock every hero", "heroes", heroes, "Ultimate" },
 	{ "starred1", "Star Crowned", "Bring a hero to the top star level", "starred", 1, "Epic" },
 	{ "evolved1", "Evolver", "Evolve a hero", "evolved", 1, "Epic" },
 	{ "ascended1", "Ascendant", "Evolve a hero all the way to Ultimate", "ascended", 1, "Ultimate" },
@@ -214,11 +219,9 @@ for _, entry in {
 	{ "rebirths25", "Eternal", "Rebirth 25 times", "rebirths", 25, "Legendary" },
 	{ "rolls100", "Card Collector", "Open 100 cards", "rolls", 100, "Uncommon" },
 	{ "rolls2500", "Deck Master", "Open 2,500 cards", "rolls", 2500, "Epic" },
-	{ "artifacts1", "Relic Finder", "Find an artifact", "artifacts", 1, "Uncommon" },
-	{ "artifactsAll", "Museum Keeper", "Find every artifact", "artifacts", #GameConfig.Artifacts, "Legendary" },
-	{ "dressed4", "Dressed to Impress", "Wear an artifact in every slot", "dressed", #GameConfig.ArtifactSlots, "Rare" },
-	{ "accessories1", "New Look", "Get an accessory", "accessories", 1, "Uncommon" },
-	{ "accessoriesAll", "Fashion Icon", "Get every accessory", "accessories", #GameConfig.Accessories, "Legendary" },
+	{ "dressed4", "Dressed to Impress", "Wear an outfit piece in every slot", "dressed", #GameConfig.AccessorySlots, "Rare" },
+	{ "accessories1", "New Look", "Get an outfit piece", "accessories", 1, "Uncommon" },
+	{ "accessoriesAll", "Fashion Icon", "Get every outfit piece, except those from seasons", "accessories", pieces, "Legendary" },
 	{ "borrowed1", "Friend in Need", "Borrow a hero from a friend", "borrowed", 1, "Common" },
 } do
 	local achievement = { Id = entry[1], Title = entry[2], Text = entry[3], Kind = entry[4], Need = entry[5], Rarity = entry[6] }

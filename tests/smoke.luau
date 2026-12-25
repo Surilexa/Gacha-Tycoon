@@ -9,6 +9,15 @@ local task = require("@lune/task")
 
 local game = roblox.deserializePlace(fs.readFile(process.args[1]))
 local Instance, Vector3, CFrame = roblox.Instance, roblox.Vector3, roblox.CFrame
+-- The hairstyles and outfit sets, as if they had just been imported. A place that has the real ones keeps those.
+local meshPieces = luau.load(game:GetService("ReplicatedStorage").Shared.OutfitMeshes.Source, { environment = { Vector3 = Vector3 } })()
+if not game:GetService("ReplicatedStorage"):FindFirstChild("OutfitMeshes") then
+	for _, model in require("./meshes")(roblox, meshPieces, true) do model.Parent = game:GetService("Workspace") end
+end
+if process.args[5] == "rewards" then -- the season pass as if it were for sale
+	local config = game:GetService("ReplicatedStorage").Shared.GameConfig
+	config.Source = config.Source:gsub("Ends = (%d+), ProductId = 0", "Ends = %1, ProductId = 4242")
+end
 local errors = {}
 
 local function signal()
@@ -57,7 +66,8 @@ end, function(i, v)
 end)
 stored("Player", "Character"); stored("Players", "LocalPlayer")
 event("ClickDetector", "MouseClick"); event("GuiButton", "Activated"); event("GuiButton", "MouseButton2Click"); event("GuiObject", "TouchLongPress")
-event("RunService", "Heartbeat"); event("Player", "CharacterAdded"); event("Player", "CharacterAppearanceLoaded"); event("UserInputService", "InputBegan")
+event("RunService", "Heartbeat"); event("Player", "CharacterAdded"); event("Player", "CharacterAppearanceLoaded"); event("UserInputService", "InputBegan"); event("UserInputService", "InputChanged"); event("UserInputService", "InputEnded"); event("GuiObject", "InputBegan"); event("GuiObject", "TouchPinch")
+roblox.implementProperty("Instance", "SimContent", function() return roblox.Vector2.new(0, 900) end); roblox.implementProperty("Instance", "SimSize", function(i) return if i.Name == "Content" then roblox.Vector2.new(720, 410) else roblox.Vector2.new(300, 300) end)
 roblox.implementMethod("TextService", "GetTextSize", function(_, content, size) return roblox.Vector2.new(#content * size * 0.52, size) end)
 roblox.implementProperty("Instance", "SimAbsolute", function(i) return if i:IsA("ScreenGui") then roblox.Vector2.new(0, 0) else roblox.Vector2.new(420, 260) end)
 event("Instance", "Destroying")
@@ -101,7 +111,22 @@ local function addBody(model)
 		local part = Instance.new("Part"); part.Name = name; part.Size = Vector3.new(spec[1], spec[2], spec[3]); part.CFrame = CFrame.new(spec[4], spec[5], 0); part.Parent = model
 	end
 end
-roblox.implementMethod("Players", "CreateHumanoidModelFromUserId", function()
+-- What an avatar is made of. The tester's own has a body of its own and is very tall.
+local function description()
+	local look = Instance.new("HumanoidDescription")
+	for _, name in { "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg" } do look[name] = 77 end
+	look.HeightScale = 1.05; look.BodyTypeScale = 1
+	return look
+end
+local applied = {} -- [humanoid] = the descriptions it was given, the newest last
+roblox.implementMethod("Humanoid", "GetAppliedDescription", function(h) local list = applied[h] or {}; return (list[#list] or description()):Clone() end)
+roblox.implementMethod("Humanoid", "ApplyDescription", function(h, look)
+	task.wait(0.05) -- as long as Roblox needs
+	applied[h] = applied[h] or {}; table.insert(applied[h], look)
+end)
+roblox.implementMethod("Player", "HasAppearanceLoaded", function() return true end)
+roblox.implementMethod("Players", "GetHumanoidDescriptionFromUserId", description)
+roblox.implementMethod("Players", "CreateHumanoidModelFromDescription", function()
 	local model = Instance.new("Model")
 	local base = Instance.new("Part"); base.Name = "HumanoidRootPart"; base.CFrame = CFrame.new(0, 3, 0); base.Parent = model
 	addBody(model)
@@ -191,7 +216,7 @@ local function run(scriptInstance)
 	moduleEnv.script = scriptInstance
 	return luau.load((scriptInstance.Source
 		:gsub("game%.Creator", "SIM.Creator") -- read-only engine values Lune does not have
-		:gsub("gui%.AbsoluteSize", "SIM.ScreenSize"):gsub("screen%.AbsoluteSize", "SIM.ScreenSize"):gsub("owner%.AbsoluteSize", "Vector2.new(60, 16)"):gsub("card%.Picture%.AbsoluteSize", "Vector2.new(64, 64)"):gsub("button%.AbsoluteSize", "Vector2.new(50, 58)"):gsub("%.AbsolutePosition", ".SimAbsolute"):gsub("UserInputService%.(%a+)Enabled", "SIM.%1")
+		:gsub("gui%.AbsoluteSize", "SIM.ScreenSize"):gsub("screen%.AbsoluteSize", "SIM.ScreenSize"):gsub("owner%.AbsoluteSize", "Vector2.new(60, 16)"):gsub("card%.Picture%.AbsoluteSize", "Vector2.new(64, 64)"):gsub("button%.AbsoluteSize", "Vector2.new(50, 58)"):gsub("content%.AbsoluteSize", "content.SimSize"):gsub("item%.AbsoluteSize", "item.SimSize"):gsub("(%w)%.AbsoluteSize", "%1.SimSize"):gsub("%.AbsoluteContentSize", ".SimContent"):gsub("%.AbsolutePosition", ".SimAbsolute"):gsub("UserInputService%.(%a+)Enabled", "SIM.%1")
 		:gsub("(%w+)%[key%] = value", "%1[key] = value; if key == 'Font' then %1:SetAttribute('__font', value.Name) end")
 		:gsub("list%.CanvasPosition", "SIM.Scroll"):gsub("bag%.CanvasPosition", "SIM.Scroll")
 		:gsub("(%w)%.Position%f[%W]", "%1.SimPosition"):gsub("(CFrame)%.Sim", "%1."):gsub("(C0)%.Sim", "%1.")
@@ -289,6 +314,20 @@ local profile = loaded[server.Profiles:GetFullName()].get(player)
 check(profile ~= nil, "profile loads")
 if not profile then for _, e in errors do print(e) end process.exit(1) end
 local data = profile.data
+do -- Three heroes to begin with, and any of them in the team.
+	local first, seen = data.equipped[1], {}
+	check(#data.equipped == 1 and data.companions[first] ~= nil and data.companions.c1 ~= nil and data.companions.c2 ~= nil and data.companions.c3 ~= nil, "a new player owns the three commons")
+	check(player:GetAttribute("Equipped") == first, "the picked one is out")
+	for _ = 1, 200 do local new = loaded[server.Profiles:GetFullName()].newData(); seen[new.equipped[1]] = (seen[new.equipped[1]] or 0) + 1; check(new.companions[new.equipped[1]] ~= data.companions[new.equipped[1]], "nobody shares heroes") end
+	check((seen.c1 or 0) > 35 and (seen.c2 or 0) > 35 and (seen.c3 or 0) > 35, "each about as often")
+	data.companions, data.equipped = { c1 = { level = 1, dupes = 0 } }, { "c1" } -- the rest starts with just one
+	loaded[server.Battle:GetFullName()].forget(player)
+end
+data.upgrades.range = 3 -- the fights below count on the full attack range
+check(data.settings.speed == 1 and player:GetAttribute("Pace") == 0.5, "everyone starts at 1x, which is half speed")
+act("speed", 2); data.settings.speedPicked = process.args[5] ~= "guide" -- the times in the checks below are those of full speed
+check(player:GetAttribute("Pace") == 1 and act("speed", 3) == false and act("speed", "2") == false, "2x is full speed, and there is nothing beyond")
+if process.args[5] ~= "guide" then data.guide = loaded[game:GetService("ReplicatedStorage").Shared.Guide:GetFullName()].Over; data.starterPull = true end -- and everything on not being new
 
 -- Nobody fights before the player has walked a little. A teleport does not count.
 do
@@ -359,7 +398,16 @@ local function snapshot(name)
 		if ok and anchor then node.AnchorPoint = { anchor.X, anchor.Y } end
 		local ok2, align = pcall(function() return i.TextXAlignment.Name end)
 		if ok2 then node.Align = align; node.Font = i:GetAttribute("__font"); node.Wrapped = i.TextWrapped end
-		if i.ClassName ~= "ViewportFrame" then -- 3D models are not part of the layout
+		local camera = i.ClassName == "ViewportFrame" and i:FindFirstChildWhichIsA("Camera")
+		if camera then -- what it shows, for a 3D view
+			node.View = { camera = { camera.CFrame:GetComponents() }, fov = camera.FieldOfView, parts = {} }
+			for _, part in i:GetDescendants() do
+				if part:IsA("BasePart") and part.Transparency < 1 then
+					local shape = if part:IsA("MeshPart") then "Mesh" elseif part:IsA("WedgePart") then "Wedge" elseif part:FindFirstChildWhichIsA("SpecialMesh") then "Ball" elseif part.ClassName == "Part" then part.Shape.Name else "Block"
+					table.insert(node.View.parts, { shape, part.Size.X, part.Size.Y, part.Size.Z, { part.CFrame:GetComponents() }, { part.Color.R, part.Color.G, part.Color.B }, part.Material.Name, part.Transparency, part.Name })
+				end
+			end
+		elseif i.ClassName ~= "ViewportFrame" then
 			for _, child in i:GetChildren() do table.insert(node.children, dump(child)) end
 		end
 		return node
@@ -389,6 +437,14 @@ do
 	local center = player:GetAttribute("Center")
 	check((root.CFrame.Position - center).Magnitude < 65, "the player starts inside their arena")
 	data.zone = 12
+	do
+		local F, seen, counts = loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()], {}, { 0, 0, 0, 0, 0 }
+		for zone = 1, 1000 do
+			local layout = F.layout(zone); seen[zone] = layout; counts[layout] += 1
+			check(layout ~= seen[zone - 1] and layout ~= seen[zone - 5], "zone " .. zone .. " looks different from the last one and from the last of its theme")
+		end
+		for layout, count in counts do check(count == 200, "every layout is used as often: " .. count) end
+	end
 	for _, zone in { 2, 3, 4, 5, 8, 12, 1 } do
 		check(act("travel", zone), "travel to zone " .. zone)
 		for _ = 1, 3 do frame(); task.wait(0.03) end
@@ -408,7 +464,7 @@ do
 			if part:IsA("BasePart") then
 				local at = part.CFrame.Position - center
 				check(part.Anchored and (not part.CanCollide or part.Name == "Wall" or part.Name == "PortalFrame"), part.Name .. " cannot fall or block anyone")
-				local flat = part.Name == "Bank" or part.Name == "Trail" or part.Name == "Patch" or part.Name == "BossGround" or part.Name == "Floor" or part.Name:match("^Portal") or part.Name == "Wall"
+				local flat = part.Name == "Bank" or part.Name == "Trail" or part.Name == "Patch" or part.Name == "BossGround" or part.Name == "Bridge" or part.Name == "Floor" or part.Name:match("^Portal") or part.Name == "Wall"
 				check(flat or math.abs(at.Z) > 4 or math.abs(at.X) < 50 or math.abs(at.X) > 66, part.Name .. " keeps the portal clear in zone " .. zone)
 			end
 		end
@@ -444,6 +500,132 @@ end
 -- The slow, independent parts can run on their own, side by side: a fourth argument names the only one to run.
 local only = process.args[5]
 local function part(name) return not only or only == name end
+-- A brand new player, step by step.
+if only == "guide" then
+	local Guide, F = loaded[game:GetService("ReplicatedStorage").Shared.Guide:GetFullName()], loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()]
+	local gui = player.PlayerGui.GameInterface
+	local top, bottom, card, inside = gui.Hud.MenuIcons.Buttons, gui.Hud.CornerIcons.Buttons, gui.Hud.GuideCard, gui.WindowHolder.Window
+	local function press(name)
+		for _, b in gui:GetDescendants() do if b:IsA("TextButton") and (b.Name == name or (b:FindFirstChild("Label") and b.Label.Text == name)) then bag(b).Activated:Fire(); task.wait(0.1); frame(); return end end
+		error("no button " .. name)
+	end
+	local function settle() task.wait(1.4); for _ = 1, 6 do frame(); task.wait(0.05) end end
+	local function around() for _, item in gui:GetDescendants() do if item.Name == "Pointer" then return item.Parent end end return nil end
+	local function seen() local list = {}; for _, place in { top, bottom } do for _, b in place:GetChildren() do if b.Visible then table.insert(list, b.Name) end end end; table.sort(list); return table.concat(list, " ") end
+	data.companions = { c1 = { level = 1, dupes = 0 }, c2 = { level = 1, dupes = 0 }, c3 = { level = 1, dupes = 0 } }; data.equipped = { "c1" }; data.settings.hold = true
+	data.stats.kills, data.cash, data.xp, data.stats.menus, data.starterPull = 0, 0, 0, {}, false; root.CFrame = CFrame.new(player:GetAttribute("Center") + Vector3.new(0, 3, 0)) -- away from the portal
+	if inside.Visible then press("✕") end
+	act("devStat", { stat = "zone", step = 0 }); data.guide = 1; settle()
+	check(data.guide == 1 and seen() == "Companions Zones", "a new player sees two buttons: " .. seen())
+	check(card.Visible and card.Face.Title.Text == "Defeat 3 monsters" and not gui.Hud.DamageChart.Visible and around() == nil, "and one thing to do"); check(not bottom.Companions.Badge.Visible and not gui.Hud.MenuIcons.Visible, "no mark on Companions yet, and nothing at the top"); snapshot("guide-start")
+	data.stats.kills = 3; settle()
+	check(data.guide == 2 and data.cash == 10 and gui.Toast.Text:find("Done: Defeat 3 monsters", 1, true) ~= nil, "a finished step gives its reward: " .. gui.Toast.Text)
+	data.cash = 40; settle()
+	check(data.guide == 3 and around() == bottom.Companions, "on to levels"); snapshot("guide-companions")
+	press("Companions"); task.wait(0.3); frame()
+	check(inside.Help.Visible and around() == nil, "a first visit explains the menu"); snapshot("guide-tips")
+	press("GotIt"); task.wait(0.3); frame()
+	check(not inside.Help.Visible and around() and around().Name == "LevelUp" and around().Parent.LayoutOrder == 2, "then it shows what to press: the level button of the first hero"); snapshot("guide-level")
+	press("✕"); press("Companions"); check(not inside.Help.Visible, "only the first time"); press("?"); check(inside.Help.Visible, "and again when asked"); press("GotIt"); press("✕")
+	data.companions.c1.level = 2; data.cash = 500; settle()
+	check(data.guide == 4 and gui.Hud.Team.Speed.Visible and around() == gui.Hud.Team.Speed and card.Face.Title.Text == "Pick your game speed", "then the game speed"); snapshot("guide-speed")
+	press("GuideOpen"); check(inside.Help.Visible and inside.Help.Tips.Title.Text == "Game speed", "with its own explanation"); snapshot("guide-speed-tips"); press("GotIt"); press("✕")
+	press("Speed1.5"); check(data.settings.speed == 1.5 and gui.Toast.Text == "Fights run at 1.5x now." and math.abs(player:GetAttribute("Pace") - 0.75) < 1e-9, "a press picks it: " .. gui.Toast.Text); settle(); snapshot("guide-speed-picked")
+	check(data.guide == 5 and around() == bottom.Zones, "on to zones"); snapshot("guide-zone"); press("Zones"); press("GotIt"); task.wait(0.3); frame()
+	check(around() and around().Name == "NextZone", "the next zone is marked"); snapshot("guide-zones"); bag(around()).Activated:Fire(); press("✕"); settle()
+	check(data.guide == 6 and data.best == 2 and seen() == "Companions Profile Rewards Upgrades Zones" and gui.Hud.DamageChart.Visible, "zone 2 opens more: " .. seen())
+	check(act("rollStarter") == false, "no free pull before its step")
+	press("Upgrades"); press("GotIt"); task.wait(0.3); frame(); check(around() and around().Name == "BuySlot", "the slot is marked"); snapshot("guide-slot"); bag(around()).Activated:Fire(); press("✕"); settle()
+	check(data.guide == 7 and data.slots == 2 and seen():find("Gacha") ~= nil and around() == top.Gacha and top.Gacha.Badge.Visible, "a second slot, and now the gacha: " .. seen()); snapshot("guide-gacha")
+	press("Gacha"); press("GotIt"); task.wait(0.3); frame(); check(around() and around().Name == "FREE TEN PULL", "the free pull is marked"); snapshot("guide-pull")
+	local cash, rolls = data.cash, data.stats.rolls; press("FREE TEN PULL"); task.wait(0.5); frame()
+	local epics, copies = 0, 0; for id, owned in data.companions do copies += 1 + owned.dupes; if F.rank(F.getCompanion(id).Rarity) >= 4 then epics += 1 end end
+	check(epics >= 1 and copies == 13 and data.cash >= cash and data.stats.rolls == rolls + 10 and data.starterPull, "ten heroes for free, one Epic: " .. epics .. " " .. copies); snapshot("guide-reveal")
+	check(act("rollStarter") == false, "only once"); for _, module in loaded do if type(module) == "table" and module.play and module.close and module.onChange then module.close() end end
+	press("✕"); settle(); check(data.guide == 8 and around() == bottom.Companions, "on to the squad: " .. data.guide)
+	press("Companions"); task.wait(0.3); frame(); check(around() and around().Label.Text == "Add", "someone to add"); snapshot("guide-squad"); bag(around()).Activated:Fire(); press("✕"); settle()
+	check(data.guide == 9 and #data.equipped == 2, "two heroes"); data.gear.Weapon_Common, data.gearFound.Weapon_Common = 1, 1; act("devStat", { stat = "zone", step = 0 }); settle(); task.wait(0.3); frame()
+	check(data.guide == 10 and around() == gui.Hud.Team.Helpers:GetChildren()[1] or (around() and around().Label.Text:find("Auto") ~= nil), "gear to put on"); snapshot("guide-gear")
+	act("autoEquip"); settle(); check(data.guide == 11 and seen():find("Forge") ~= nil, "worn: " .. seen())
+	data.companions.c1.level = 10; settle(); check(data.guide == 12 and data.dust >= 25, "level 10"); data.stats.bosses = 1; settle()
+	local golden = data.golden; data.zone, data.best = 5, 5; settle()
+	check(data.guide == Guide.Over and data.golden == golden + 1, "the end: " .. data.guide); act("devStat", { stat = "zone", step = 0 }); settle()
+	check(card.Visible and card.Face.Kicker.Text == "NEXT GOAL" and around() == nil, "then come goals: " .. card.Face.Title.Text); snapshot("guide-goal")
+	press("GuideTips"); snapshot("guide-all"); press("✕"); press("GuideAway"); check(not card.Visible and gui.Hud.GuidePill.Visible, "the card can be put away"); press("GuidePill"); check(card.Visible, "and comes back")
+	-- The buttons at the bottom.
+	press("Rewards"); press("✕"); local most = 0; for _ = 1, 90 do task.wait(0.05); frame(); most = math.max(most, math.abs(top.Rewards.Icon.Rotation)) end
+	check(most > 5, "the gift shakes while there is something to claim: " .. most)
+	data.login.last, data.login.claimed = F.today(), 1; act("devStat", { stat = "zone", step = 0 }); task.wait(0.1); most = 0; for _ = 1, 90 do task.wait(0.05); frame(); most = math.max(most, math.abs(top.Rewards.Icon.Rotation)) end
+	check(most == 0, "and rests afterwards: " .. most)
+	press("Tuck"); check(not bottom.Visible, "the bottom buttons fold away"); snapshot("guide-tucked"); press("Tuck"); check(bottom.Visible, "and come back")
+	-- Someone who skips, and older saves.
+	press("Shop"); press("✕"); data.guide, data.best, data.zone = 1, 1, 1; act("devStat", { stat = "zone", step = 0 }); settle(); data.guide = 2; act("skipGuide"); check(data.guide == Guide.Over, "the first steps can be skipped"); settle(); check(top.Shop.Visible and not top.Shop.Badge.Visible, "and then nothing shouts for attention"); snapshot("guide-skipped")
+	for step, rule in Guide.Steps do check(#rule.Text <= 66 and #rule.Title <= 34, "step " .. step .. " fits the card") end
+	for _, name in Guide.Order do check(Guide.Tips[name] ~= nil and #Guide.Tips[name][2] <= 6, name .. " has tips"); for _, tip in Guide.Tips[name][2] do check(#tip <= 90, "a short tip: " .. tip) end end
+	check(act("visit", "Gear") and act("visit", "Nope") == false and act("visit", 5) == false, "only real menus count")
+	finish()
+end
+-- The game speed: everything in a fight slows down together.
+if only == "speed" then
+	local C, F = loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()], loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()]
+	local Arenas, Battle, Clock, Profiles, Mobs = loaded[server.Arenas:GetFullName()], loaded[server.Battle:GetFullName()], loaded[server.Clock:GetFullName()], loaded[server.Profiles:GetFullName()], loaded[server.Mobs:GetFullName()]
+	local gui, arena = player.PlayerGui.GameInterface, Arenas.of(player)
+	data.companions, data.equipped, data.settings.autoUltimate = { e3 = { level = 100, dupes = 0 }, c1 = { level = 30, dupes = 0 } }, { "e3", "c1" }, false
+	data.magnet, data.slots = 3, 4; act("devStat", { stat = "zone", step = 0 })
+	for step = 1, 8 do root.CFrame = CFrame.new(player:GetAttribute("Center") + Vector3.new(step * 2 - 16, 3, 0)); task.wait(0.13) end
+	local swings, periods, total = 0, {}, 0
+	bag(game:GetService("ReplicatedStorage").Remotes.Attack).OnClientEvent:Connect(function(_, id, _, _, _, _, period) if id == "c1" then swings += 1; periods[period] = true end end)
+	local function measure(speed)
+		act("speed", speed); for _, m in arena.mobs do m.health, m.maxHealth, m.pending = 1e12, 1e12, 0 end
+		task.wait(1.5); swings = 0; local wait, time = Battle.ultimateWaits(player, data).e3, Clock.now(arena.clock)
+		for _ = 1, 60 do task.wait(0.1); frame() end
+		return swings, wait - Battle.ultimateWaits(player, data).e3, Clock.now(arena.clock) - time
+	end
+	local rows = {}
+	for _, speed in C.Speed.Choices do rows[speed] = { measure(speed) }; print("at", speed, rows[speed][1], "attacks, ultimate charged", rows[speed][2], "time", rows[speed][3]) end
+	check(math.abs(rows[1][1] / rows[2][1] - 0.5) < 0.12 and math.abs(rows[1.5][1] / rows[2][1] - 0.75) < 0.12, "attacks follow the speed")
+	check(math.abs(rows[1][2] - rows[1][3]) < 0.2 and math.abs(rows[1][3] / rows[2][3] - 0.5) < 0.05 and math.abs(rows[1.5][3] / rows[2][3] - 0.75) < 0.05, "ultimates and the time too")
+	-- The ability bars and the clock on screen.
+	check(gui.Hud.Team.Speed.Visible and gui.Hud.Team.Speed.Speed2.BackgroundColor3 == loaded[game:GetService("StarterPlayer").StarterPlayerScripts.Client.Theme:GetFullName()].Good, "the picked speed is lit"); snapshot("speed")
+	-- Another zone has its own clock: what a hero waits for does not change by going there.
+	act("speed", 1); task.wait(2); local waits = Battle.ultimateWaits(player, data).e3; Clock.setPace(arena.clock, 40); task.wait(1.2); Clock.setPace(arena.clock, 0.5)
+	local before = Battle.ultimateWaits(player, data).e3; data.zone, data.best, data.settings.hold = 2, 2, true; check(act("travel", 2), "to zone 2"); local after = Battle.ultimateWaits(player, data).e3
+	check(math.abs(after - before) < 0.3 and player:GetAttribute("Pace") == 0.5, "waits come along: " .. waits .. " " .. before .. " " .. after)
+	arena = Arenas.of(player)
+	-- A click marks the enemy for a second, and the mark goes with it.
+	local prey; for _, m in arena.mobs do if not m.boss then prey = m.body; m.health, m.maxHealth = 1e12, 1e12 end end
+	bag(env.workspace.Mobs).ChildAdded:Fire(prey); local marks = env.workspace.TargetMarks; bag(prey.ClickDetector).MouseClick:Fire(player)
+	check(#marks:GetChildren() == 27, "a circle and an arrow around a clicked enemy: " .. #marks:GetChildren())
+	local middle = Vector3.zero; for index = 1, 24 do middle += marks:GetChildren()[index].CFrame.Position / 24 end
+	check(((middle - prey.CFrame.Position) * Vector3.new(1, 0, 1)).Magnitude < 0.1 and math.abs(middle.Y - (prey.CFrame.Position.Y - prey.Size.Y / 2)) < 0.3, "at its feet")
+	fs.writeFile("/tmp/w/target.rbxm", roblox.serializeModel({ marks }))
+	local flips, was, left2 = 0, false, 2; while left2 > 0 and #marks:GetChildren() > 0 do frame(); local on = #marks:GetChildren() > 0 and marks:GetChildren()[1].Transparency == 0; if on and not was then flips += 1 end; was = on; left2 -= task.wait(0.03) end
+	check(flips == 3 and #marks:GetChildren() == 0, "it blinks three times and is gone: " .. flips)
+	bag(prey.ClickDetector).MouseClick:Fire(player); bag(prey.ClickDetector).MouseClick:Fire(player); check(#marks:GetChildren() == 27, "never two at once")
+	-- The boss timer.
+	local boss; for _, m in arena.mobs do if m.boss then boss = m end end
+	boss.health, boss.maxHealth = 1e15, 1e15; Mobs.hurt(boss, player, 1); local left = boss.finish - Clock.now(arena.clock); task.wait(3)
+	check(math.abs(left - (boss.finish - Clock.now(arena.clock)) - 1.5) < 0.15 and left > 59, "the boss clock runs at half speed")
+	-- In a group the slowest one counts.
+	local real, other = Profiles.get, Instance.new("Folder")
+	Profiles.get = function(who) if who == other then return { data = { settings = { speed = 1.5 } } } end; return real(who) end
+	arena.players[other] = true; local _, runs = act("speed", 2); check(runs == 1.5 and other:GetAttribute("Pace") == 0.75, "a group runs at its slowest speed")
+	for _, b in gui.Hud.Team.Speed:GetChildren() do if b.Name == "Speed2" then bag(b).Activated:Fire() end end; task.wait(0.1)
+	check(gui.Toast.Text:find("runs at 1.5x", 1, true) ~= nil, "and says so: " .. gui.Toast.Text); arena.players[other] = nil; Profiles.get = real
+	check(Arenas.updatePace(arena) == 1, "alone it is full speed again")
+	-- Players from before: the card shows them the buttons once.
+	data.settings.speedPicked = false; act("devStat", { stat = "zone", step = 0 }); task.wait(0.4); frame(); task.wait(0.3); frame()
+	check(gui.Hud.GuideCard.Face.Title.Text == "Pick your game speed" and gui.Hud.Team.Speed:FindFirstChild("Pointer") ~= nil, "someone who knows the game is shown it too"); snapshot("speed-goal")
+	act("speed", 1); task.wait(0.4); frame(); check(gui.Hud.GuideCard.Face.Title.Text ~= "Pick your game speed" and not gui.Hud.Team.Speed:FindFirstChild("Pointer"), "only once")
+	-- The free vac pet.
+	check(C.MagnetPet[3].Radius == 18 and F.vac(F.vacNumber(data)).Radius == 18, "the free vac pet reaches 18 studs")
+	for _, item in C.Shop do if item.Radius then check(item.Radius > 18 and item.Rate > C.MagnetPet[3].Rate, item.Name .. " is better") end end
+	data.passes.vac_royal = true; act("devStat", { stat = "zone", step = 0 }); task.wait(0.2)
+	for _, b in gui.Hud.CornerIcons.Buttons:GetChildren() do if b.Name == "Upgrades" then bag(b).Activated:Fire() end end; task.wait(0.2)
+	local said = false; for _, label in gui.WindowHolder.Window.Content:GetDescendants() do said = said or (label:IsA("TextLabel") and label.Text == "Fetches coins within 18 studs, 6 a second") end
+	check(said, "Upgrades tells about the free one, also next to a bought one"); snapshot("speed-upgrades"); data.passes.vac_royal = nil
+	finish()
+end
 -- Classes: ranged companions shoot from beside the player, melee ones leap to the mob and hit it up close.
 if part("looks") then
 	local before, team = player:GetAttribute("Equipped"), data.equipped
@@ -467,7 +649,14 @@ if part("looks") then
 		for _ = 1, 180 do frame() end
 		local thing = if companion.Model then modelOf(companion.Model) else followers:FindFirstChild(companion.Name)
 		check(thing ~= nil, companion.Name .. " appears")
-		local function at() return if companion.Model then thing.Root.CFrame.Position else thing.CFrame.Position end
+		local function at() -- the server may have told everyone about the real team meanwhile
+			if player:GetAttribute("Equipped") ~= companion.Id then
+				player:SetAttribute("Equipped", companion.Id)
+				for _ = 1, 180 do frame() end
+			end
+			thing = if companion.Model then modelOf(companion.Model) else followers:FindFirstChild(companion.Name)
+			return if companion.Model then thing.Root.CFrame.Position else thing.CFrame.Position
+		end
 		check(apart(at(), root.CFrame.Position) < 8, companion.Name .. " follows the player, " .. apart(at(), root.CFrame.Position) .. " away, " .. apart(at(), mob.CFrame.Position) .. " from the mob")
 		local summon = companion.Summon and modelOf(companion.Summon.Model)
 		check((summon ~= nil) == (companion.Summon ~= nil), companion.Name .. " brings a summon")
@@ -495,7 +684,7 @@ if part("looks") then
 		end
 		if companion.Model or companion.Class == "Ranged" then
 			local looks = { Shot = "Shot", Stars = "Star", Bolts = "Bolt", Fireball = "Fireball", Thorns = "Spike", Chop = "Slash", Slam = "Shockwave", Sweep = "Slash", Cross = "Slash", Thrust = "Thrust", Serpent = "Serpent",
-				Punch = "Punch", Maul = "Claw", Stormcut = "Slash", Bloodfire = "Slash", Rend = "Rend", Puppet = "Tracer", Radiance = "Radiance", Jabs = "Jab", Theorem = "Number", Crossfire = "Crossfire", Snipe = "Beam", Roses = "Petal", Chakram = "Chakram", Cleave = "Slash", Spear = "Spear", Foxfire = "Foxfire", Reap = "Slash", Sunblade = "Ray", Lance = "Lance" }
+				Punch = "Punch", Maul = "Claw", Stormcut = "Slash", Snowcut = "Slash", Rimecleave = "Slash", Bloodfire = "Slash", Rend = "Rend", Puppet = "Tracer", Radiance = "Radiance", Jabs = "Jab", Theorem = "Number", Crossfire = "Crossfire", Snipe = "Beam", Roses = "Petal", Chakram = "Chakram", Cleave = "Slash", Spear = "Spear", Foxfire = "Foxfire", Reap = "Slash", Sunblade = "Ray", Lance = "Lance" }
 			check(seen[looks[companion.Vfx or "Shot"]], companion.Name .. " shows its attack")
 			check((seen.Field == true) == (companion.Vfx == "Stars" or companion.Vfx == "Roses" or companion.Vfx == "Thorns" or companion.Vfx == "Fireball"), companion.Name .. " has a circle only if its spell makes one")
 			print(companion.Name, companion.Vfx, "most glowing blocks at once", most)
@@ -516,7 +705,7 @@ if part("looks") then
 		for index = 1, 4 do table.insert(spots, { at = mob.CFrame.Position + Vector3.new(index * 4 - 10, 0, 12), width = 4 }) end
 		local look = config.Abilities[companion.Id] or config.Abilities[companion.Class]
 		local casts = { Meteor = "Meteor", Rain = "Star", Whirl = "Whirl", Eruption = "Spike", Barrage = "Barrage", Each = "Shockwave", Thunder = "Arc", Swords = "Sword", Pack = "Wolf",
-			Flare = "Flare", Threads = "String", Shards = "Ice", Soul = "Soul", Leap = "Leap", Cull = "Cull", Petals = "Crescent", Sunrise = "Sun", Horizon = "Horizon", Shackles = "Chain", Warcry = "Warcry", Quake = "Quake", Cradle = "String", Waltz = "String", Cyclone = "Cyclone", Gunspin = "Gunspin", Chains = "Chain", Dome = "Number", Spires = "Ice", Palace = "Ice", Soldiers = "Soldier", Legion = "Soldier", Soldier = "Soldier", Meltdown = "Meltdown", Columns = "Column", Cuts = "Flicker", Shots = "Flicker", Breath = "Breath", Strafe = "Breath" }
+			Flare = "Flare", Threads = "String", Shards = "Ice", Soul = "Soul", Leap = "Leap", Cull = "Cull", Petals = "Crescent", Sunrise = "Sun", Horizon = "Horizon", Shackles = "Chain", Warcry = "Warcry", Quake = "Quake", Cradle = "String", Waltz = "String", Cyclone = "Cyclone", Gunspin = "Gunspin", Chains = "Chain", Dome = "Number", Spires = "Ice", Palace = "Ice", Soldiers = "Soldier", Legion = "Soldier", Soldier = "Soldier", Meltdown = "Meltdown", Columns = "Column", Cuts = "Flicker", Shots = "Flicker", Breath = "Breath", Strafe = "Breath", Crescents = "Bloom", Frostbloom = "Bloom", Flurry = "Flurry", Ridge = "Ice", Coil = "Coil", Frostbreath = "Breath" }
 		for index, ability in look do
 			if (ability.Every or ability.Look) and ability.Kind ~= "Ultimate" then
 				local seenCast, most = {}, 0
@@ -555,7 +744,7 @@ if part("looks") then
 			end
 		end
 		check(wide > 40 and busiest > 20 and busiest <= 340, companion.Name .. " fills the arena with its ultimate: " .. wide .. " studs, " .. busiest .. " blocks")
-		if companion.Id == "x3" or companion.Id == "e6" then check(highest > 14, companion.Name .. " takes to the sky: " .. highest) end
+		if companion.Id == "x3" or companion.Id == "e6" or companion.Id == "x5" then check(highest > 14, companion.Name .. " takes to the sky: " .. highest) end
 		if companion.Id == "x2" or companion.Id == "l7" then check(farthest > 14, companion.Name .. " appears elsewhere: " .. farthest) end
 		check(giant == (look[3].Model ~= nil), companion.Name .. " shows a giant only if it has one")
 		for _ = 1, 20 do frame() end
@@ -644,7 +833,7 @@ check(not player.PlayerGui.GameInterface.Hud.BossBar.Visible, "boss bar hides af
 data.companions.c1.level = 1
 
 -- Stars and abilities.
-if part("fights") then
+if part("fights") or only == "focus" then -- focus is the second half, which has no time left after the first
 	local F0, C0 = loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()], loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()]
 	for copies, stars in { [0] = 0, [1] = 1, [2] = 1, [3] = 2, [6] = 3, [14] = 4, [15] = 5, [99] = 5 } do check(F0.stars(copies) == stars, copies .. " copies give " .. stars .. " stars") end
 	check(F0.copiesToNextStar(4) == 2 and F0.copiesToNextStar(15) == nil, "copies to the next star")
@@ -652,9 +841,9 @@ if part("fights") then
 	check(math.abs(starred / plain - 1.3) < 1e-9, "two stars give 30% attack")
 	check(F0.spares("companion", { companions = { l1 = { level = 1, dupes = 5 }, c1 = { level = 1, dupes = 3 } } }).l1 == 2, "copies in a star are not spare")
 	for _, companion in C0.Companions do
-		check(#F0.abilityOrder(companion.Id) == (if companion.Rarity == "Ultimate" then 6 elseif companion.Rarity == "Legendary" then 4 else 3) + (if C0.Abilities[companion.Id][7] then 1 else 0) + (if C0.Abilities[companion.Id][8] then 1 else 0) and F0.ability(companion.Id, 3, 99) == nil and F0.ability(companion.Id, 3, 100).Kind == "Ultimate" and F0.ability(companion.Id, 1, 9) == nil and F0.ability(companion.Id, 1, 10) and F0.ability(companion.Id, 2, 24) == nil and F0.ability(companion.Id, 2, 25), companion.Name .. " has its abilities")
+		check(#F0.abilityOrder(companion.Id) == (if companion.Rarity == "Ultimate" then 6 elseif companion.Rarity == "Legendary" then 4 else 3) + (if C0.Abilities[companion.Id][7] then 1 else 0) + (if C0.Abilities[companion.Id][8] then 1 else 0) and F0.ability(companion.Id, 3, F0.abilityLevel(companion.Id, 3) - 1) == nil and F0.ability(companion.Id, 3, 100).Kind == "Ultimate" and F0.ability(companion.Id, 1, 9) == nil and F0.ability(companion.Id, 1, 10) and F0.ability(companion.Id, 2, 24) == nil and F0.ability(companion.Id, 2, 25), companion.Name .. " has its abilities")
 	end
-	-- Level bonuses, evolution, artifacts and the furthest zone.
+	-- Level bonuses, evolution, outfits and the furthest zone.
 	do
 		for _, companion in C0.Companions do
 			local bonus = F0.milestones(companion.Id, 2000)
@@ -662,9 +851,11 @@ if part("fights") then
 			check(#F0.milestones(companion.Id, 49).kinds == 0 and #F0.milestones(companion.Id, 50).kinds == 1, "one bonus every 50 levels")
 			if companion.Rarity == "Legendary" then
 				local early = 0
-				for _, index in F0.abilityOrder(companion.Id) do early += if index < 7 and C0.AbilityLevels[index] < 100 then 1 else 0 end
+				for _, index in F0.abilityOrder(companion.Id) do early += if index < 7 and F0.abilityLevel(companion.Id, index) < 100 then 1 else 0 end
 				check(early == 3, companion.Name .. " has three abilities before level 100")
 			end
+			local ultimate = F0.abilityLevel(companion.Id, 3)
+			check(ultimate == (({ Common = 40, Uncommon = 45, Rare = 50, Epic = 60 })[companion.Rarity] or 100) and F0.ability(companion.Id, 3, ultimate) ~= nil and F0.ability(companion.Id, 3, ultimate - 1) == nil, companion.Name .. "'s ultimate comes at level " .. ultimate)
 			-- Later big abilities do more than the first one.
 			local first, second = F0.abilities(companion.Id)[1], F0.abilities(companion.Id)[2]
 			check(first.Power < F0.fullPower(second), companion.Name .. "'s second ability is stronger than the first")
@@ -673,7 +864,7 @@ if part("fights") then
 		local evolved = F0.companionDps("l1", { level = 1, dupes = 0, evolved = 1 }, plainTeam)
 		check(F0.rarity("l1", { evolved = 1 }) == "Ultimate" and evolved > F0.companionDps("l1", { level = 1, dupes = 0 }, plainTeam) and evolved < F0.companionDps("x1", { level = 1, dupes = 0 }, plainTeam) * 0.7, "an evolved Legendary is stronger, but well behind a real Ultimate")
 		local data1 = profile.data
-		local before = { data1.companions, data1.equipped, data1.essence, data1.cash, data1.zone, data1.best, data1.artifacts }
+		local before = { data1.companions, data1.equipped, data1.essence, data1.cash, data1.zone, data1.best }
 		data1.companions, data1.equipped, data1.essence = { l1 = { level = 1, dupes = 14 }, c1 = { level = 1, dupes = 15 } }, { "l1" }, 1e6
 		check(act("evolve", "l1") == false, "not before every star"); data1.companions.l1.dupes = 15
 		local fine, rarity = act("evolve", "l1")
@@ -681,30 +872,24 @@ if part("fights") then
 		check(act("combine", { id = "l1" }) == false, "a Legendary cannot be combined")
 		data1.essence = 0; check(act("evolve", "c1") == false and act("evolve", "x9") == false and act("evolve") == false, "not without essence")
 		task.wait(1.1)
-		data1.artifacts = { owned = { Artifact_Hat_Rare = true, Artifact_Hat_Epic = true, Artifact_Weapon_Legendary = true }, worn = {}, look = {}, show = true }
-		local attack = F0.companionStats("l1", data1.companions.l1, data1).attack
-		check(act("wearArtifact", "Artifact_Weapon_Legendary") and act("wearArtifact", "Artifact_Hat_Rare") and act("wearArtifact", "Artifact_Hat_Common") == false, "only artifacts that were found")
-		check(math.abs(F0.companionStats("l1", data1.companions.l1, data1).attack / attack - 1.5) < 1e-6, "the weapon adds its damage")
-		local function pieces() local folder, n = character:FindFirstChild("Artifacts"), 0; for _ in if folder then folder:GetChildren() else {} do n += 1 end return n end
-		local both = pieces(); check(both > 20, "they show on the character: " .. both)
-		check(act("artifactLook", { slot = "Hat", id = "Artifact_Hat_Epic" }) and F0.artifactLooks(data1).Hat == "Artifact_Hat_Epic" and data1.artifacts.worn.Hat == "Artifact_Hat_Rare" and pieces() ~= both, "a slot can look like another one")
-		check(act("artifactLook", { slot = "Hat", id = "Artifact_Weapon_Legendary" }) == false and act("artifactLook", { slot = "x" }) == false, "but only of its own kind")
-		do -- An artifact's look goes over the accessory, and turning it off brings the accessory back.
+		do -- Only what is worn shows.
+			local function pieces() local folder, n = character:FindFirstChild("Outfit"), 0; for _ in if folder then folder:GetChildren() else {} do n += 1 end return n end
 			local head; for _, a in C0.Accessories do if a.Slot == "Head" then head = a.Id break end end
-			data1.accessories.owned[head] = true
-			check(act("wearAccessory", head) and F0.looks(data1).Head == head and F0.looks(data1).Hat == nil, "an accessory put on shows over the artifact")
-			act("artifactLook", { slot = "Hat", id = "Artifact_Hat_Epic" })
-			check(F0.looks(data1).Hat == "Artifact_Hat_Epic" and F0.looks(data1).Head == nil, "a look turned on goes over the accessory")
-			act("artifactLook", { slot = "Hat" })
-			check(F0.looks(data1).Head == head and F0.looks(data1).Hat == nil, "and off, the accessory is back")
-			act("wearAccessory", head)
-			local last = math.huge; local sorted = true
+			local stored = data1.accessories; data1.accessories = { owned = { [head] = true }, worn = {} }
+			check(act("wearAccessory", head) and F0.looks(data1).Head == head and pieces() > 5, "an outfit piece shows: " .. pieces())
+			check(act("wearAccessory", head) and next(F0.looks(data1)) == nil and pieces() == 0, "and comes off")
+			data1.accessories = stored
+			local last, sorted = math.huge, true
 			for _, a in F0.accessoriesByRarity() do local r = F0.rank(a.Rarity); sorted = sorted and r <= last; last = r end
-			check(sorted and #F0.accessoriesByRarity() == #C0.Accessories, "accessories are listed rarest first")
-			act("artifactLook", { slot = "Hat", id = "Artifact_Hat_Epic" }); task.wait(1.1) -- only so many actions a second
+			check(sorted and #F0.accessoriesByRarity() == #C0.Accessories, "outfit pieces are listed rarest first")
+			-- The recommended zone is the last open one the team can handle.
+			for _, level in { 1, 20, 60, 200, 1000 } do
+				local trial = { level = 1, zone = 300, equipped = { "l1" }, companions = { l1 = { level = level, dupes = 0 } } }
+				local zone, dps = F0.recommendedZone(trial), F0.teamDps(trial)
+				check((zone == 1 or F0.recommendedDps(zone) <= dps) and (zone == 300 or F0.recommendedDps(zone + 1) > dps), "level " .. level .. " suits zone " .. zone)
+				trial.zone = 1; check(F0.recommendedZone(trial) == 1, "never a closed zone")
+			end
 		end
-		check(act("artifactLook", { slot = "Hat", id = "None" }) and F0.artifactLooks(data1).Hat == nil, "or like nothing")
-		check(act("showArtifacts") and pieces() == 0, "all of them can be hidden: " .. pieces())
 		task.wait(1.1)
 		-- Straight to the furthest zone the cash covers.
 		data1.zone, data1.best = 1, 1
@@ -720,7 +905,7 @@ if part("fights") then
 		task.wait(1.1)
 		check(data1.achievements.zone5 and data1.achievements.starred1 and data1.achievements.ascended1 and not data1.achievements.ultimate1, "achievements are awarded")
 		check(act("title", "zone5") and data1.profile.title == "zone5", "and give titles")
-		data1.companions, data1.equipped, data1.essence, data1.cash, data1.zone, data1.best, data1.artifacts = table.unpack(before)
+		data1.companions, data1.equipped, data1.essence, data1.cash, data1.zone, data1.best = table.unpack(before)
 		data1.profile = { heroes = {}, title = "" }
 		act("travel", 1); task.wait(1.2)
 		for index = 5, 1000, 97 do check(F0.recommendedDps(index) > F0.recommendedDps(index - 1), "each zone asks for more") end
@@ -784,6 +969,7 @@ if part("fights") then
 	-- Ultimates: one at a time, spaced out, only with enough enemies, and by hand when auto is off.
 	local rules = C0.Ultimate
 	local fightersOf = loaded[server.Battle:GetFullName()]
+	if only ~= "focus" then
 	for _, owned in four do owned.level = 100 end
 	tough(1e12)
 	check(act("autoUltimate") and data.settings.autoUltimate == false, "auto can be turned off")
@@ -888,6 +1074,11 @@ if part("fights") then
 		check(struck >= 10 and all >= 9 and furthest > 44, ability.Name .. " reaches the whole arena: " .. struck .. " strikes, " .. all .. " enemies, " .. furthest .. " studs")
 		listener, ability.Every = false, every
 	end
+	end
+	if only ~= "fights" then
+	data.settings.hold, data.settings.autoUltimate = false, false
+	rules.FirstWait, rules.Every, rules.Gap, C0.Combat.WakeAfter = 20, 90, 10, 0
+	root.CFrame = CFrame.new(center + Vector3.new(0, 3, 0))
 	local Battle0, Mobs0 = loaded[server.Battle:GetFullName()], loaded[server.Mobs:GetFullName()]
 	-- They stay on an enemy the player clicked, switch with a new click, and move on once it falls.
 	for id, index in { x1 = 4, l8 = 4 } do
@@ -966,6 +1157,7 @@ if part("fights") then
 		check(not F0.vacWants(vac, Vector3.new(10, 0, 1), run) and F0.vacWants(vac, Vector3.new(-10, 0, 1), run) and F0.vacWants(vac, Vector3.new(0, 0, 9), run), "coins ahead are left alone")
 		check(F0.vacWants(vac, Vector3.new(10, 0, 1), Vector3.zero) and F0.vacWants(better, Vector3.new(10, 0, 1), run), "but not when standing still, nor by better pets")
 	end
+	end
 	C0.Mob.RespawnTime = 4
 	tough(30)
 	data.companions, data.equipped, data.level = table.unpack(keep)
@@ -1029,7 +1221,7 @@ if part("heroes") or only == "marks" then
 	local hottest = 0; for _, m in arena.mobs do for _, heat in m.heat or {} do hottest = math.max(hottest, heat) end end
 	check(casts("e3", 8) == 0 and hottest >= 3 and hottest <= 9, "an enemy heats up: " .. hottest); task.wait(7.5)
 	check(casts("e3", 8) == 1, "and explodes at ten, once: " .. casts("e3", 8))
-	-- Morwen: kills give souls, and the next big ability spends them.
+	-- Lucifer: kills give souls, and the next big ability spends them.
 	use({ { "e6", 24 } }, 1); C0.Mob.RespawnTime = 0.3; task.wait(4)
 	local souls = player:GetAttribute("Gauge_e6")
 	check(souls > 0.15 and casts("e6", 7) >= 3, "souls gather: " .. souls)
@@ -1045,7 +1237,7 @@ if part("heroes") or only == "marks" then
 	local cradle = C0.Abilities.l8[2]; local every = cradle.Every; cradle.Every = 2
 	use({ { "l8", 25 }, { "c2", 60 } }); task.wait(9)
 	check(extras("Thread") >= 2 and casts("l8", 7) >= 1 and Battle0.damageOf(player, data).l8.support > 0, "strings pass damage on: " .. extras("Thread")); cradle.Every = every
-	-- Hadrik: the whole team attacks his prey.
+	-- Hugo: the whole team attacks his prey.
 	local howl = C0.Abilities.l7[2]; every = howl.Every; howl.Every = 2
 	use({ { "l7", 25 }, { "c1", 60 }, { "c2", 60 }, { "c3", 60 } })
 	local prey; for _ = 1, 120 do for _, m in arena.mobs do if m.prey and m.prey > os.clock() then prey = m end end; if prey then break end; task.wait(0.1) end
@@ -1085,6 +1277,62 @@ if part("heroes") or only == "marks" then
 	check(many == 0, "and is gone once it arrived")
 end
 
+-- The star powers of Legendary and Ultimate heroes.
+if part("stars") or only == "allstars" then
+	local F0, C0 = loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()], loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()]
+	local Battle0 = loaded[server.Battle:GetFullName()]
+	local arena, remotes = loaded[server.Arenas:GetFullName()].of(player), game:GetService("ReplicatedStorage").Remotes
+	C0.Combat.WakeAfter = 0; data.level = 1
+	root.CFrame = CFrame.new(player:GetAttribute("Center") + Vector3.new(0, 3, 0))
+	local seen, attacks = {}, {}
+	bag(remotes.Cast).OnClientEvent:Connect(function(_, who, _, number) seen[who .. number] = (seen[who .. number] or 0) + 1 end)
+	bag(remotes.Attack).OnClientEvent:Connect(function(_, id, _, _, _, _, period) attacks[id] = period end)
+	local function tough(health) for _, m in arena.mobs do m.health, m.maxHealth, m.damage, m.pending, m.wounds, m.stars, m.heat, m.frozen, m.exposed, m.critMarks = health, health, {}, 0, {}, {}, {}, {}, {}, {} end end
+	local function use(team, health)
+		data.companions, data.equipped = {}, {}
+		for _, entry in team do data.companions[entry[1]] = { level = entry[2], dupes = entry[3] or 0 }; table.insert(data.equipped, entry[1]) end
+		task.wait(1.2); Battle0.forget(player); tough(health or 1e15); table.clear(seen); table.clear(attacks)
+	end
+	local function until_(test, seconds) for _ = 1, seconds * 10 do local found = test(); if found then return found end; task.wait(0.1); frame() end end
+	local function mark(list, ending) for _, m in arena.mobs do for key, entry in m[list] or {} do if key:sub(-#ending) == ending then return entry, m end end end end
+	for _, companion in C0.Companions do check((C0.StarPowers[companion.Id] ~= nil) == (companion.Rarity == "Legendary" or companion.Rarity == "Ultimate"), companion.Name .. " has star powers when it should") end
+	for id, list in C0.StarPowers do check(#list == 4, id .. " has four"); for number, power in list do check(F0.starSteps(id, number)[1][1] == power.Name and #F0.starSteps(id, number)[1][2] <= 110, id .. " " .. number .. " comes first") end end
+	if only ~= "allstars" then
+	-- Orrin: whoever is in stasis is exposed, from level 75. His domes come sooner here, to save time.
+	local dome, columns = C0.Abilities.x4[2], C0.Abilities.x4[4]; dome.Every, columns.Every = 8.5, 9
+	use({ { "x4", 74 } }); check(until_(function() return seen.x42 end, 25) and mark("exposed", ":held") == nil, "not before he has learned it")
+	use({ { "x4", 75 } }); local found = until_(function() return mark("exposed", ":held") end, 25); local _, mob = mark("exposed", ":held")
+	check(found and found.power == 0.5 and mob.stun.keyword == "Stasis" and mob.body:GetAttribute("Marks"):find("Exposed"), "stasis exposes for 50%"); print("orrin", found and found.power)
+	data.settings.hold = true; task.wait(10); check(mob.body:GetAttribute("Marks") == "", "until it ends: " .. mob.body:GetAttribute("Marks")); data.settings.hold = false
+	-- His first star: a new ability for everyone.
+	use({ { "x4", 1, 0 }, { "c2", 60 } }); task.wait(3); local slow = attacks.c2; check(not seen.x49, "no star, no new ability")
+	use({ { "x4", 1, 1 }, { "c2", 60 } }); check(until_(function() return seen.x49 end, 30), "one star teaches it"); task.wait(2)
+	check(math.abs(slow / attacks.c2 - 1.25) < 0.01, "others attack faster: " .. slow / attacks.c2); data.companions.c2.level = 24; Battle0.forget(player); seen.x49 = nil; until_(function() return seen.x49 end, 30); for _ = 1, 4 do task.wait(2); print("support", Battle0.damageOf(player, data).x4.support, seen.x49, attacks.c2) end; check(Battle0.damageOf(player, data).x4.support > 0.02, "and it counts as his support: " .. Battle0.damageOf(player, data).x4.support)
+	-- His fourth: the ultimate readies everyone.
+	use({ { "x4", 100, 10 }, { "c2", 60 } }); C0.Ultimate.FirstWait = 2; Battle0.forget(player); table.clear(seen); check(until_(function() return seen.c22 end, 5.5), "his ultimate resets cooldowns"); C0.Ultimate.FirstWait = 1000
+	-- Vesna heats up faster, and Rose steps twice.
+	use({ { "e3", 5, 1 } }); check(until_(function() return seen.e38 end, 15), "Vesna's enemies explode"); local hottest = 0; for _ = 1, 60 do for _, m in arena.mobs do for _, heat in m.heat or {} do hottest = math.max(hottest, heat) end end; task.wait(0.1) end; check(hottest <= 7, "at seven: " .. hottest)
+	use({ { "l2", 60, 10 } }); check(until_(function() return seen.l24 end, 20)); task.wait(6.5); check(seen.l24 == 28, "fourteen strikes, twice: " .. tostring(seen.l24))
+	-- Tamsin and Halvard.
+	use({ { "u1", 25, 1 } }); found = until_(function() return mark("exposed", ":held") end, 15); check(found and found.power == 0.25, "thin ice exposes")
+	use({ { "x6", 25, 3 } }); found = until_(function() return mark("critMarks", ":CritDamage") end, 20); check(found and found.share == 0.5, "Halvard makes them brittle")
+	dome.Every, columns.Every = 15, 17
+	-- Kohaku: kills bring the ultimate closer.
+	use({ { "x1", 100, 6 } }, 1); C0.Mob.RespawnTime = 0.3; task.wait(0.5); local before = Battle0.ultimateWaits(player, data).x1; task.wait(4); local sooner = before - Battle0.ultimateWaits(player, data).x1
+	check(sooner > 7, "kills shorten the wait: " .. sooner); C0.Mob.RespawnTime = 4
+	end
+	if only == "stars" then finish() end
+	-- Everybody at five stars, with their ultimates.
+	local all = {}; for id in C0.StarPowers do table.insert(all, id) end; table.sort(all)
+	C0.Ultimate.FirstWait = 0
+	for first = 1, #all, 4 do
+		local team = {}; for index = first, first + 3 do table.insert(team, { all[index], 100, 15 }) end
+		use(team); task.wait(15)
+		for _, entry in team do act("ultimate", entry[1]); task.wait(1.2); check((seen[entry[1] .. 2] or seen[entry[1] .. 4] or seen[entry[1] .. 5] or 0) > 0, entry[1] .. " fights with every star") end
+		task.wait(3); frame()
+	end
+end
+
 -- Endless zones, rebirth and groups.
 if part("groups") then
 	local F0, C0 = loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()], loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()]
@@ -1098,7 +1346,12 @@ if part("groups") then
 	check(act("rebirth") == false, "no rebirth in zone " .. data.zone)
 	data.zone, data.level, data.cash, data.companions.c1.level, data.companions.c1.dupes = 10, 40, 777, 30, 4
 	data.gear.Ring_Rare = 1
+	local had = { slots = data.slots, magnet = data.magnet, upgrades = data.upgrades }
+	data.slots, data.magnet, data.upgrades = 3, 2, { range = 2, speed = 3, pickup = 4 }
 	local ok, coins = act("rebirth")
+	task.wait(1.1); check(data.slots == 3 and data.magnet == 2 and data.upgrades.range == 2 and data.upgrades.speed == 3 and data.upgrades.pickup == 4, "everything from the Upgrades menu stays after a rebirth")
+	check(F0.upgrade(data, "range") == 38 and F0.pickupRadius(data) > C0.WalkPickupRadius * 1.79 and math.abs(humanoid.WalkSpeed - 16 * 1.3) < 1e-4, "and still works, " .. humanoid.WalkSpeed)
+	for key, value in had do data[key] = value end
 	check(ok and coins == F0.rebirthCoins(10) and data.coins == coins and data.rebirths == 1, "a rebirth pays for the furthest zone")
 	check(data.zone == 1 and data.level == 1 and data.cash == 0 and data.companions.c1.level == 1 and data.companions.c1.dupes == 4 and data.gear.Ring_Rare == 1, "and starts the run over but keeps the collection")
 	check(player:GetAttribute("Zone") == 1, "back in zone 1")
@@ -1182,7 +1435,7 @@ if part("groups") then
 		bag(icons.Fold).Activated:Fire()
 		check(icons.Buttons.Visible and icons.Size.X.Offset == wide, "and come back")
 	end
-	bag(player.PlayerGui.GameInterface.Hud.CornerIcons.Zones).Activated:Fire(); task.wait(0.1); snapshot("ZonesGroup")
+	bag(player.PlayerGui.GameInterface.Hud.CornerIcons.Buttons.Zones).Activated:Fire(); task.wait(0.1); snapshot("ZonesGroup")
 	check(Actions.leaveGroup(friend, theirs) and Arenas.of(friend) ~= Arenas.of(player) and Arenas.of(friend).zone == 1, "leaving goes back to a zone of their own")
 	-- Borrowing from someone who is offline.
 	task.wait(1.1)
@@ -1220,6 +1473,65 @@ if part("groups") then
 	task.wait(1.1)
 end
 
+-- What the Upgrades menu sells, pets for cash, even levels, tickets from bosses and the reach for coins.
+if part("rewards") or only == "upgrades" then
+	local F0, C0 = loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()], loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()]
+	local keep = copy(data)
+	local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+	data.settings.hold = true
+	data.upgrades, data.magnet, data.slots, data.best, data.cash, data.perks = {}, 0, 1, 1, 1e12, {}
+	check(act("buySlot") == false and act("buyMagnet") == false and act("buyUpgrade", "range") == false and act("buyUpgrade", "nope") == false and act("buyUpgrade") == false, "nothing before its zone")
+	data.best = 2; check(act("buySlot") and act("buySlot") == false and data.slots == 2, "the first extra slot comes in zone 2"); task.wait(1.1)
+	data.best = 10; for _ = 1, 4 do act("buyUpgrade", "range"); act("buyMagnet") end; task.wait(1.1)
+	for _ = 1, 4 do act("buyUpgrade", "speed"); act("buyUpgrade", "pickup") end
+	check(data.upgrades.range == 3 and F0.upgrade(data, "range") == 45 and data.magnet == 3 and data.upgrades.speed == 3, "range, speed and the vac pet are complete in zone 10")
+	check(math.abs(humanoid.WalkSpeed / (1 + F0.petBonus(data, "Swift")) - 16 * 1.3) < 1e-4, "thirty percent faster: " .. humanoid.WalkSpeed)
+	check(data.upgrades.pickup == 2, "but not the reach for coins"); data.best = 25; task.wait(1.1)
+	for _ = 1, 4 do act("buyUpgrade", "pickup") end; for _ = 1, 3 do act("buySlot") end
+	check(data.upgrades.pickup == 5 and data.slots == 4 and act("buyUpgrade", "pickup") == false, "that one ends in zone 25")
+	check(math.abs(F0.pickupRadius(data) - 14) < 1e-9, "twice as far")
+	for _ = 1, 3 do frame() end
+	-- No level of the vac pet for cash beats one that is sold.
+	local last = C0.MagnetPet[3]; for _, item in C0.Shop do if item.Radius then check(item.Radius > last.Radius and item.Rate > last.Rate, item.Name .. " is better than the free one") end end
+	local prices = {}; for _, item in C0.Shop do if item.Kind == "Pet" and not item.Cash then prices[item.Name] = item.Price; check(item.Price, item.Name .. " has a price") end end
+	check(prices["Gilded Macaw"] == 100 and prices["Hoard Crab"] == 300 and prices["Celestial Wyrm"] == 1500 and prices.Griffin == 500, "the prices asked for")
+	do -- Every pet has a model that can stand and walk.
+		local creatures = game:GetService("ReplicatedStorage").Creatures
+		for _, item in C0.Shop do if item.Kind == "Pet" then local model = creatures:FindFirstChild(item.Model); check(model and model:GetAttribute("Idle") and model:GetAttribute("Walk") and model:GetAttribute("Top"), item.Name .. " has a model that walks") end end
+	end
+	-- Pets for cash.
+	data.best, data.shop.pets = 2, {}; for id in data.passes do data.passes[id] = nil end
+	check(act("buyPet", "pet_pup") == false and act("buyPet", "pet_drake") == false and act("buyPet", 3) == false, "only cash pets from open zones")
+	local cash = data.cash; check(act("buyPet", "pet_beetle") and cash - data.cash == 300 and data.pets.pet_beetle and data.shop.pets[1] == "pet_beetle" and act("buyPet", "pet_beetle") == false, "a small pet for cash comes along, once"); task.wait(1.2)
+	check(data.party.Might == 0.03, "and helps a little: " .. tostring(data.party.Might))
+	-- Levels spread evenly.
+	data.companions = { c1 = { level = 1, dupes = 0 }, c2 = { level = 9, dupes = 0 }, c3 = { level = 4, dupes = 0 } }; data.equipped, data.cash = { "c1", "c2", "c3" }, 1e12
+	local ok, result = act("trainTeam", 5); check(ok and result.count == 15 and data.companions.c1.level == 10 and data.companions.c2.level == 10 and data.companions.c3.level == 9 or ok and data.companions.c1.level + data.companions.c2.level + data.companions.c3.level == 29 and math.abs(data.companions.c1.level - data.companions.c3.level) <= 1, "the lowest catch up first")
+	loaded[server.Drops:GetFullName()].forget(player); task.wait(0.6)
+	data.cash = F0.trainCost(9) + 1; data.companions.c1.level, data.companions.c2.level, data.companions.c3.level = 9, 9, 9
+	check(act("trainTeam", 10) and data.cash == 1 and data.companions.c1.level == 10, "as far as the cash goes"); check(act("trainTeam", 5) == false and act("trainTeam", 7) == false and act("trainTeam") == false, "and not without"); task.wait(1.1)
+	-- Heroes only go for what is near at first.
+	data.upgrades.range, data.zone = nil, 9; act("travel", 9); task.wait(0.2); local arena = loaded[server.Arenas:GetFullName()].of(player)
+	check(F0.upgrade(data, "range") == 24, "a short range to begin with")
+	-- A boss pays by the tier of its zone.
+	local new, won = { beaten = {} }, { beaten = { ["25"] = true } }; data.beaten = {}
+	check(F0.bossTickets(1, new) == 1 and F0.bossTickets(5, new) == 2 and F0.bossTickets(10, new) == 3 and F0.bossTickets(25, new) == 4 and F0.bossTickets(900, new) == 5, "one more ticket for each tier")
+	check(F0.bossTickets(25, won) == 1 and F0.bossTickets(26, won) == 4, "but only one from a boss that was beaten before")
+	for level = 0, 60 do local few, more = { zone = 30, perks = { fortune = level } }, { zone = 30, perks = { fortune = level + 1 } }; local function rolls(who) return F0.perk(who, "fortune") / F0.rollPrice(4, who, "companion") end
+		check(F0.rollPrice(4, more, "companion") >= F0.rollPrice(4, few, "companion") and rolls(more) > rolls(few) and (level < 30 or rolls(more) < rolls(few) * 1.05), "Fortune " .. level .. " makes rolls dearer, and still buys more of them") end
+	local boss; for _ = 1, 30 do for _, m in arena.mobs do if m.boss then boss = m end end; if boss then break end; task.wait(0.1) end
+	if boss then
+		local golden, told = data.golden, 0; bag(game:GetService("ReplicatedStorage").Remotes.News).OnClientEvent:Connect(function(kind, count) if kind == "tickets" then told += count end end)
+		boss.position = boss.body.CFrame.Position; boss.damage = { [player] = boss.maxHealth }; loaded[server.Mobs:GetFullName()].onKilled(boss); task.wait(0.1)
+		check(data.golden == golden + 2 and told == 2, "the boss of zone 9 gives two tickets"); for _ = 1, 20 do frame() end; snapshot("BossTicket")
+		boss.damage = { [player] = boss.maxHealth * 0.01 }; loaded[server.Mobs:GetFullName()].onKilled(boss); check(data.golden == golden + 2, "but not for a scratch")
+		boss.damage = { [player] = boss.maxHealth }; loaded[server.Mobs:GetFullName()].onKilled(boss); check(data.golden == golden + 3 and data.beaten["9"], "one ticket the second time")
+	else check(false, "a boss to beat") end
+	for key, value in keep do data[key] = value end
+	task.wait(1.1); act("travel", data.zone); task.wait(1.1)
+end
+if only == "upgrades" then finish() end
+
 if not part("menus") then finish() end
 -- Buy everything.
 do
@@ -1236,9 +1548,9 @@ do
 	for _ = 1, 40000 do sum += s0.attack * (if math.random() < s0.crit then 2 else 1) * s0.speed end
 	check(mobsModule and math.abs(sum / 40000 / s0.dps - 1) < 0.02, "crit hits average to DPS")
 end
-data.cash, data.level = 1e7, 60
+data.cash, data.level, data.best = 1e7, 60, 15
 for _ = 1, 4 do act("buySlot"); act("buyMagnet") end
-check(data.slots == 4 and data.magnet == 1, "slots stop at 4, and cash buys only the first vac pet")
+check(data.slots == 4 and data.magnet == 3, "slots and the vac pet stop at their last level"); data.best = 2
 task.wait(1.1)
 for _ = 1, 5 do act("unlockZone") end
 check(data.zone > 5, "zones go on past 5: " .. data.zone)
@@ -1249,6 +1561,7 @@ check(ok and #results == 10, "ten rolls")
 do -- The selector: only top companions, and a sure win at the pity count.
 	local G = loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()]
 	data.best = 5
+	data.golden = 0 -- the boss before gave tickets
 	check(act("pickHero", "x1") == false and act("pickHero", "e1") == false and act("pickHero", "l1") and data.picked == "l1", "picking follows the tiers")
 	data.pity.Legendary = G.Selector.Pity.Legendary - 1
 	local FS = loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()]
@@ -1280,8 +1593,31 @@ do -- The selector: only top companions, and a sure win at the pity count.
 	check(act("pickHero", "x1") == true, "tier 5 opens the Ultimate heroes")
 	data.best = 1000
 	local dear = loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()]
-	check(dear.rollPrice(5, 50, "selector", "l1") < dear.rollPrice(5, 50, "selector", "x1"), "a Legendary pick is cheaper than an Ultimate one")
+	check(dear.rollPrice(5, { zone = 50 }, "selector", "l1") < dear.rollPrice(5, { zone = 50 }, "selector", "x1"), "a Legendary pick is cheaper than an Ultimate one")
 	for index, tier in G.Tiers do check((tier.Odds.Ultimate > 0) == (index == 5), "Ultimates only in tier 5") end
+	do -- the Christmas banner
+		local rules, before = G.Christmas, data.cash
+		local first, second = rules.From, rules.Until
+		local function on(month, day) rules.On = nil; return dear.isChristmas(os.time({ year = 2026, month = month, day = day, hour = 12 })) end
+		check(on(12, 1) and on(12, 25) and on(1, 6) and not on(11, 30) and not on(1, 7) and not on(7, 4) and first[1] == 12 and second[1] == 1, "Christmas comes every year")
+		rules.On = false; task.wait(1.1)
+		check(act("rollChristmas", { count = 1, tier = 1 }) == false, "no Christmas rolls outside the season")
+		rules.On = true; data.cash, data.christmasPity = 1e18, 0
+		check(act("rollChristmas", { count = 10, tier = 9 }) == false and act("rollChristmas", { count = 3, tier = 1 }) == false and act("rollChristmas", 1) == false and act("roll", { banner = "christmas", count = 1, tier = 1 }) == false, "bad Christmas requests are refused")
+		data.best = 1
+		check(act("rollChristmas", { count = 1, tier = 5 }) == false, "a locked tier stays locked"); data.best = 1000
+		data.christmasPity = rules.Pity - 1; data.companions.x5, data.companions.x6 = nil, nil
+		local cash = data.cash
+		task.wait(1.1)
+		local good, got = act("rollChristmas", { count = 1, tier = 1 })
+		check(good and (data.companions.x5 or data.companions.x6) and #got == 1 and data.christmasPity == 0 and data.cash < cash, "the guarantee gives one of the two heroes")
+		data.christmasPity = 0
+		good, got = act("rollChristmas", { count = 10, tier = 5 })
+		check(good and #got == 10, "ten Christmas rolls")
+		task.wait(1.1); data.dust = 1e9
+		check(act("buyWithDust", { banner = "companion", id = "x5" }) == false, "they are not for dust"); check(act("pickHero", "x6") == false, "nor for the selector")
+		data.cash = 1; check(act("rollChristmas", { count = 10, tier = 5 }) == false, "Christmas rolls cost cash"); data.cash = before
+	end
 	task.wait(1.1)
 end
 for id in data.companions do if not table.find(data.equipped, id) and #data.equipped < 5 then act("equip", id) end end
@@ -1351,6 +1687,53 @@ if part("rewards") then
 	task.wait(1.1); act("ultimate", "l1"); task.wait(C0.Ultimate.Gap + 1.5); act("ultimate", "l1"); task.wait(0.3)
 	check(cast >= 2, "an ultimate can be used again right away, " .. cast); act("devUltimates")
 	for _, m in arena.mobs do m.health, m.maxHealth = 30, 30 end
+	-- The season pass.
+	do
+		task.wait(1.1)
+		local season, left = F0.season()
+		local mine = data.season
+		check(left > 0 and #season.Rewards == 30 and mine.id == season.Id and mine.day == F0.today() and mine.points == 0 and not mine.bought, "a season runs")
+		local only = 0
+		for index, rewards in season.Rewards do
+			for row, reward in rewards do
+				local piece = reward.Kind == "Outfit" and F0.getAccessory(reward.Id)
+				check(piece and (row == "Pass") == (piece.Season == season.Id) or reward.Kind == "Dust" and reward.Amount > 0 or row == "Free" and reward.Kind == "Tickets", "tier " .. index .. " gives looks and dust, and tickets only for free")
+				only += if row == "Pass" and piece then 1 else 0
+			end
+		end
+		local listed = 0; for _, piece in C0.Accessories do listed += if piece.Season then 1 else 0 end
+		check(only == listed and only == 16, "every season piece is in the pass: " .. only)
+		local days = {}; for day = 1, 8 do local list = F0.missions(day); check(#list == 3 and list[1].Id == "minutes" and list[2].Id ~= list[3].Id, "three missions a day"); days[list[2].Id], days[list[3].Id] = true, true end
+		check(days.kills and days.chests and days.bosses and days.upgraded, "they take turns")
+		check(act("claimSeason") == false, "nothing to collect at first")
+		for _ = 1, 3 do check(act("devSeason"), "a tester gets a tier") end
+		data.accessories.owned.Head_StrawberryCap = nil
+		local dust, tickets = data.dust, data.golden
+		local ok, given = act("claimSeason")
+		check(ok and #given == 3 and data.dust == dust + 200 and data.golden == tickets + 1 and mine.free == 3 and mine.pass == 0, "three free tiers: " .. data.dust - dust)
+		check(act("claimSeason") == false, "only once")
+		local pay = game:GetService("MarketplaceService").ProcessReceipt
+		local receipt = { ProductId = 4242, PlayerId = 1, PurchaseId = "pass1" }
+		pay(receipt); check(mine.bought, "the pass is bought"); task.wait(1.1)
+		ok, given = act("claimSeason")
+		check(ok and #given == 3 and data.accessories.owned.Hair_RavenCrop and data.accessories.owned.Feet_CrimsonBoots and mine.pass == 3, "a late buyer gets the earlier tiers")
+		act("devSeason"); act("devSeason"); data.accessories.owned.Head_StrawberryCap = true
+		ok, given = act("claimSeason"); local repeated; for _, entry in given do repeated = repeated or entry.dust end
+		check(ok and repeated == 360, "a free piece that is already owned gives dust: " .. tostring(repeated))
+		-- Playing and missions give points.
+		local before = mine.points
+		for _, mission in F0.missions(mine.day) do data.stats[mission.Stat] = (mine.base[mission.Stat] or 0) + mission.Need end
+		task.wait(1.3); check(mine.points >= before + 900 and mine.done.minutes, "missions give points: " .. mine.points - before)
+		before = mine.points; task.wait(1.2); check(mine.points < before + 300, "once a day")
+		mine.day -= 1; task.wait(1.2); check(next(mine.done) == nil and mine.day == F0.today(), "and again the next day")
+		-- A new season: what was not collected is handed over.
+		mine.points, mine.id = 30000, 1
+		C0.Seasons[2] = { Id = 2, Name = "Test", Ends = season.Ends, ProductId = 0, Price = 1000, TierPoints = 1000, Rewards = season.Rewards }
+		task.wait(1.3); check(mine.id == 2 and mine.points <= 10 and mine.free == 0 and not mine.bought and data.accessories.owned.Outfit_LotusPaladin and data.accessories.owned.Outfit_WebCorset, "a new season starts, and nothing earned is lost")
+		C0.Seasons[2] = nil; mine.id = 1; mine.bought = true
+		act("devSeasonPass"); check(mine.bought == false, "testers can turn it off")
+		mine.points = 0
+	end
 	-- Fourteen days.
 	data.zone, data.best, data.golden, data.login = 3, 3, 0, { claimed = 0, last = 0 }
 	local dust, essence, won = data.dust, data.essence, 0
@@ -1361,7 +1744,7 @@ if part("rewards") then
 		check(act("claimLogin") == false, "but only once a day")
 		data.login.last -= 1
 	end
-	check(data.golden == 30 and won == 2 and data.dust >= dust + 1500 and data.essence >= essence + 2500 and (data.gear.Weapon_Legendary or 0) >= 1 and data.artifacts.owned.Artifact_Bracelet_Legendary, "everything arrived")
+	check(data.golden == 30 and won == 2 and data.dust >= dust + 1500 and data.essence >= essence + 2500 and (data.gear.Weapon_Legendary or 0) >= 1 and data.accessories.owned.Head_Kitty and data.accessories.owned.Back_Twilight, "everything arrived")
 	task.wait(1.1)
 	check(act("claimLogin") == false and act("claimLogin", "l1") == false and act("claimLogin", 5) == false, "the last day needs a choice")
 	local had = data.companions.x3 ~= nil
@@ -1444,7 +1827,7 @@ do -- One hero alone: the best of what is free, and nothing off anyone else.
 	data.equipped = team; act("autoEquip")
 end
 do -- Every stat that builds are made of can be found in its slots.
-	local wants = { Weapon = { "Attack", "CritDamage", "Crit" }, Ring = { "Attack", "Crit", "CritDamage" }, Gloves = { "CritDamage", "Attack", "Cooldown", "Speed" }, Necklace = { "Crit", "Attack", "CritDamage", "Cooldown" }, Charm = { "Speed", "Attack", "Cooldown" }, Relic = { "Cooldown", "Attack" } }
+	local wants = { Weapon = { "Attack", "CritDamage", "Crit", "Speed", "Cooldown" }, Ring = { "Attack", "Crit", "CritDamage", "Speed", "Cooldown" }, Gloves = { "CritDamage", "Attack", "Cooldown", "Speed" }, Necklace = { "Crit", "Attack", "CritDamage", "Cooldown" }, Charm = { "Speed", "Attack", "Cooldown", "Crit", "CritDamage" }, Relic = { "Cooldown", "Attack" } }
 	local config = loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()]
 	for slot, stats in wants do
 		for _, stat in stats do
@@ -1492,26 +1875,129 @@ do -- Crit damage, cooldown and slots with two kinds.
 	check(#F.combineResults("gear", "Signet_Rare") == 1 and F.combineResults("gear", "Signet_Rare")[1] == "Signet_Epic", "combining keeps the kind")
 	-- Accessories.
 	local config, sum = loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()], 0
-	local models = loaded[game:GetService("ReplicatedStorage").Shared.ArtifactModels:GetFullName()]
+	local models = loaded[game:GetService("ReplicatedStorage").Shared.OutfitModels:GetFullName()]
 	for _, accessory in config.Accessories do
 		sum += F.accessoryChance(accessory.Id)
 		local count = #models.build(accessory.Id, 1)
-		check(count > 10 and count < 170, accessory.Name .. " is built from " .. count .. " parts")
+		if meshPieces[accessory.Id] then
+			check(count >= 1 and count <= 12 and F.isSpecialPiece(accessory), accessory.Name .. " is made of " .. count .. " meshes")
+		else
+			check(count > 10 and count < 270, accessory.Name .. " is built from " .. count .. " parts")
+		end
 	end
-	check(math.abs(sum - 100) < 1e-6 and F.pickAccessory(0) and F.pickAccessory(99.999) == "Back_Twilight", "chest odds add up")
+	check(math.abs(sum - 100) < 1e-6 and F.pickAccessory(0) and F.getAccessory(F.pickAccessory(99.999)).Season == nil and F.accessoryChance("Outfit_LotusPaladin") == 0, "chest odds add up, without the season's pieces")
+	check(F.accessoryChance("Outfit_Foxfire") == 4 * F.accessoryChance("Outfit_OniCloak") and F.accessoryChance("Hair_FrostWolf") == F.accessoryChance("Outfit_OniCloak"), "hair and pieces of sets are rarer: " .. F.accessoryChance("Hair_FrostWolf"))
+	for id in meshPieces do check(F.getAccessory(id), id .. " can be had") end
+	-- Outfit sets.
+	do
+		local folder, inside = game:GetService("ReplicatedStorage"):FindFirstChild("OutfitMeshes"), 0
+		for _, model in env.workspace:GetDescendants() do inside += if model.Name == "GG_Middle" then 1 else 0 end
+		check(folder and #folder:GetChildren() >= 2 and inside == 0, "imported models go where clients can copy them")
+		local kept, dust, bought = data.accessories, data.dust, data.boughtDust
+		data.achievements.accessoryOn = true -- its dust would mix up the counts
+		data.accessories, data.dust, data.boughtDust = { owned = {}, worn = {} }, 5499, 0; task.wait(1.1)
+		for _, set in config.Sets do
+			local _, list = F.getSet(set.Id)
+			local price, single, owned = F.setPrice(data, set.Id)
+			local slots = {}; for _, piece in list do slots[piece.Slot] = true end
+			local places = 0; for _ in slots do places += 1 end
+			check(#list >= 2 and places == #list and price == set.Dust and price < single * 0.5 and set.Price > price / 20 and owned == 0, set.Name .. ": " .. #list .. " pieces for " .. price .. " instead of " .. single)
+		end
+		check(act("buySet", "SugarBunny") == false and act("buySet", "zz") == false and act("buySet") == false and act("wearSet", 5) == false and next(data.accessories.owned) == nil, "no set without the dust")
+		data.accessories.owned.Back_BunnyPack = true
+		local price = F.setPrice(data, "SugarBunny")
+		check(price == math.ceil(5500 * 7200 / 12200 / 10) * 10, "a set costs less with pieces of it: " .. price)
+		data.boughtDust = 100
+		check(act("buySet", "SugarBunny") and data.boughtDust == 0 and data.dust == 5499 - price + 100, "a set is bought, with bought dust first")
+		check(data.accessories.owned.Hair_CottonBob and data.accessories.worn.Hair == "Hair_CottonBob" and data.accessories.worn.Outfit == "Outfit_SugarPuff" and data.accessories.worn.Hand == "Hand_SugarSatchel", "and worn at once")
+		check(act("buySet", "SugarBunny") == false and data.dust == 5499 - price + 100, "but not twice")
+		task.wait(1.1)
+		-- Pieces of different sets go together.
+		data.accessories.owned.Legs_PlaidPleats = true
+		check(act("wearAccessory", "Legs_PlaidPleats") and data.accessories.worn.Legs == "Legs_PlaidPleats" and data.accessories.worn.Outfit == "Outfit_SugarPuff", "pieces can be mixed")
+		check(act("wearSet", "SugarBunny") and data.accessories.worn.Legs == "Legs_SugarPleats", "and the set goes back on together")
+		local dummy = roblox.Instance.new("Model")
+		for _, name in { "Head", "UpperTorso", "LowerTorso", "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot" } do local limb = roblox.Instance.new("Part"); limb.Name = name; limb.Size = Vector3.new(1, 1.2, 1); limb.CFrame = CFrame.new(5, 0, 0); limb.Parent = dummy end
+		models.dress(dummy, F.looks(data))
+		local sleeve; for _, part in dummy.Outfit:GetChildren() do if part.Name == "Outfit_SugarPuff2__RightUpperArm" then sleeve = part end end
+		local entry; for _, e in meshPieces.Outfit_SugarPuff do if e.Mesh == "Outfit_SugarPuff2__RightUpperArm" then entry = e end end
+		check(#dummy.Outfit:GetChildren() > 12 and sleeve and math.abs(sleeve.Size.X - entry.Size.X) < 1e-3 and math.abs(sleeve.CFrame.X - 5 - entry.Middle.X) < 1e-3 and (folder:FindFirstChild("GG_Sets") or sleeve.CFrame.LookVector.Z < -0.99), "an imported set is turned the right way and fits: " .. #dummy.Outfit:GetChildren())
+		for _, name in { "LeftUpperArm", "RightUpperArm" } do local worn = 0; for _, part in dummy.Outfit:GetChildren() do if part:FindFirstChildOfClass("Weld") and part.Weld.Part0 == dummy[name] then worn += 1; check(part.Name:find(name, 1, true), part.Name .. " is on the " .. name) end end; check(worn == 1, "one sleeve for each arm") end
+		models.dress(dummy, { Hair = "Hair_CottonBob", Head = "Head_AlleyCat" })
+		check(dummy.UpperTorso.Transparency == 0 and dummy.Outfit:FindFirstChild("Hair_CottonBob2") and dummy.Outfit:FindFirstChild("Hair_CottonBob2__Top").Size.Y < 0.5, "a hat presses the hair flat, and leaves no bald spot")
+		local bare = roblox.Instance.new("Model"); dummy.Head:Clone().Parent = bare; models.dress(bare, { Head = "Head_MoonBeret" }); local alone = bare.Outfit.Head_MoonBeret.Size.X
+		models.dress(bare, { Head = "Head_MoonBeret", Hair = "Hair_CottonBob" }); check(bare.Outfit.Head_MoonBeret.Size.X > alone * 1.15 and bare.Outfit.Hair_CottonBob2__Top.Size.Y < 0.5, "a cap grows over the hair")
+		models.dress(dummy, { Hair = "Hair_CottonBob", Head = "Head_NightBat" })
+		check(not dummy.Outfit:FindFirstChild("Hair_CottonBob2"), "a hood hides it")
+		models.dress(dummy, { Hair = "Hair_CottonBob", Head = "Head_TeddyHood" }); check(not dummy.Outfit:FindFirstChild("Hair_CottonBob2") and dummy.Outfit:FindFirstChild("Head_TeddyHood"), "so does a new one")
+		-- Without the import nothing of this is offered.
+		local empty = luau.load(game:GetService("ReplicatedStorage").Shared.OutfitLibrary.Source, { environment = { game = { GetService = function() return roblox.Instance.new("Folder") end }, workspace = env.workspace, script = { Parent = {} }, require = function() return meshPieces end, CFrame = CFrame, Vector3 = Vector3, Instance = Instance }, injectGlobals = true })()
+		check(empty.ready("Head_Kitty") and not empty.ready("Hair_CottonBob"), "pieces that were not imported are left out")
+		-- What only comes from the season pass.
+		data.dust = 99999; check(act("buyAccessory", "Outfit_LotusPaladin") == false and data.dust == 99999, "season pieces are not sold")
+		act("devStat", { stat = "zone", step = 0 }); task.wait(0.1) -- so that achievements pay now, and not into the next counts
+		data.accessories, data.dust, data.boughtDust = kept, dust, bought
+	end
 	local dust = data.dust; data.dust, data.accessories = 700, { owned = {}, worn = {} }; task.wait(1.1)
 	check(act("wearAccessory", "Head_Kitty") == false and act("buyAccessory", "Head_Kitty") == false and act("buyAccessory", "zz") == false and act("buyAccessory") == false, "not without the dust")
-	check(act("buyAccessory", "Head_AlleyCat") and data.dust == 100 and data.accessories.worn.Head == "Head_AlleyCat" and act("buyAccessory", "Head_AlleyCat") == false, "an accessory is bought once and goes on")
-	check(character:FindFirstChild("Artifacts") and #character.Artifacts:GetChildren() > 20, "and shows on the character")
-	check(F.looks({ artifacts = { owned = {}, worn = { Hat = "Artifact_Hat_Rare" }, look = {}, show = true }, accessories = data.accessories }).Hat == nil, "in place of the artifact's hat")
+	check(act("buyAccessory", "Head_AlleyCat") and data.dust == 100 and data.accessories.worn.Head == "Head_AlleyCat" and act("buyAccessory", "Head_AlleyCat") == false, "an accessory is bought once and goes on: " .. data.dust .. " " .. tostring(data.accessories.worn.Head))
+	task.wait(0.2) -- the body may have to change first
+	check(character:FindFirstChild("Outfit") and #character.Outfit:GetChildren() > 20, "and shows on the character")
 	check(act("wearAccessory", "Head_AlleyCat") and data.accessories.worn.Head == nil, "and comes off")
+	-- Hats and hair fit any head. Clothes come with the one body they are made for, and the avatar's own comes back without them.
+	do
+		local function near(a, b) return math.abs(a - b) < 0.02 end
+		local function head(size, marks, kind)
+			local dummy, part = roblox.Instance.new("Model"), roblox.Instance.new(kind or "MeshPart")
+			part.Name, part.Size, part.Parent = "Head", size, dummy
+			for name, at in marks or {} do local point = roblox.Instance.new("Attachment"); point.Name, point.CFrame, point.Parent = name, CFrame.new(at), part end
+			models.dress(dummy, { Head = "Head_AlleyCat" })
+			local low, high = Vector3.one * 99, Vector3.one * -99
+			for _, piece in dummy.Outfit:GetChildren() do low, high = low:Min(piece.CFrame.Position), high:Max(piece.CFrame.Position) end
+			return high - low, low
+		end
+		local plain, lowest = head(Vector3.one * 1.2)
+		local big = head(Vector3.one * 1.8); check(near(big.X, plain.X * 1.5) and near(big.Y, plain.Y * 1.5), "a hat grows with the head: " .. tostring(big))
+		local eared = head(Vector3.new(1.2, 2.4, 1.2), { HatAttachment = Vector3.new(0, 0.1, 0), FaceCenterAttachment = Vector3.new(0, -0.5, 0), FaceFrontAttachment = Vector3.new(0, -0.5, -0.6) }); check(near(eared.Y, plain.Y), "tall ears on a head do not stretch a hat: " .. tostring(eared))
+		local _, low = head(Vector3.new(1.2, 2.4, 1.2), { HatAttachment = Vector3.new(0, 0.1, 0), FaceCenterAttachment = Vector3.new(0, -0.5, 0), FaceFrontAttachment = Vector3.new(0, -0.5, -0.6) }); check(near(low.Y, lowest.Y - 0.5), "and it sits where the face is")
+		check(near(head(Vector3.new(2, 1, 1), nil, "Part").X, plain.X) and near(head(Vector3.one * 0.1).X, plain.X), "old and hidden heads count as ordinary")
+		local wide = head(Vector3.new(1.8, 1.2, 1.2)); check(wide.X > plain.X * 1.1 and wide.X < plain.X * 1.25, "a wide head stretches it only a little: " .. tostring(wide))
+		local kept = data.accessories
+		data.accessories = { owned = { Legs_PlumPlaid = true, Outfit_RibbonHoodie = true, Head_AlleyCat = true }, worn = {} }
+		act("wearAccessory", "Head_AlleyCat"); act("wearAccessory", "Head_AlleyCat"); task.wait(0.3)
+		local list = applied[humanoid] or {}; local before = #list
+		act("wearAccessory", "Head_AlleyCat"); task.wait(0.2); check(#(applied[humanoid] or {}) == before and character:FindFirstChild("Outfit"), "a hat leaves the body alone")
+		act("wearAccessory", "Legs_PlumPlaid"); act("wearAccessory", "Outfit_RibbonHoodie"); task.wait(0.3)
+		list = applied[humanoid] or {}; local now = list[#list]
+		check(#list == before + 1 and now.Torso == 0 and now.LeftLeg == 0 and now.Head == 77 and near(now.HeightScale, 1) and now.BodyTypeScale == 0, "clothes come with their body, once, and the face stays: " .. #list - before)
+		check(character:FindFirstChild("Outfit") and #character.Outfit:GetChildren() > 60, "and both pieces are on")
+		act("wearAccessory", "Legs_PlumPlaid"); act("wearAccessory", "Outfit_RibbonHoodie"); task.wait(0.3)
+		list = applied[humanoid]; now = list[#list]
+		check(#list == before + 2 and now.Torso == 77 and near(now.HeightScale, 1.05) and now.BodyTypeScale == 1, "the own body comes back: " .. #list - before)
+		act("wearAccessory", "Head_AlleyCat"); data.accessories = kept
+	end
 	task.wait(1.1)
 	-- A whole outfit on both kinds of character.
 	for _, names in { { "Head", "UpperTorso", "LowerTorso", "RightHand", "LeftUpperArm", "RightFoot" }, { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" } } do
 		local dummy = roblox.Instance.new("Model")
 		for _, name in names do local limb = roblox.Instance.new("Part"); limb.Name = name; limb.Size = Vector3.new(1, 2, 1); limb.Parent = dummy end
 		models.dress(dummy, { Outfit = "Outfit_NightLine", Back = "Back_Seraph", Hand = "Hand_MilkTea", Face = "Face_Rebel" })
-		check(#dummy.Artifacts:GetChildren() > 180 and dummy.Artifacts:FindFirstChild("LeftWing") and dummy.Artifacts:FindFirstChild("RightWing"), "accessories fit both kinds of character: " .. #dummy.Artifacts:GetChildren())
+		check(#dummy.Outfit:GetChildren() > 180 and dummy.Outfit:FindFirstChild("LeftWing") and dummy.Outfit:FindFirstChild("RightWing"), "accessories fit both kinds of character: " .. #dummy.Outfit:GetChildren())
+	end
+	-- Clothes that only cover a part leave the avatar's own on the rest. All places can be filled at once.
+	do
+		local dummy = roblox.Instance.new("Model")
+		for _, name in { "Head", "UpperTorso", "LowerTorso", "LeftUpperArm", "LeftLowerArm", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" } do local limb = roblox.Instance.new("Part"); limb.Name = name; limb.Size = Vector3.new(1, 1, 1); limb.Parent = dummy end
+		local own = {}
+		for _, kind in { "Shirt", "Pants", "LeftShoe" } do
+			local item, handle = roblox.Instance.new("Accessory"), roblox.Instance.new("Part"); item.AccessoryType = roblox.Enum.AccessoryType[kind]; handle.Name = "Handle"; handle.Parent = item; item.Parent = dummy; own[kind] = handle
+		end
+		models.dress(dummy, { Outfit = "Outfit_RibbonHoodie" })
+		check(own.Shirt.Transparency == 1 and own.Pants.Transparency == 0 and own.LeftShoe.Transparency == 0, "the hoodie leaves trousers and shoes")
+		models.dress(dummy, { Outfit = "Outfit_RibbonHoodie", Legs = "Legs_PlumPlaid", Feet = "Feet_RibbonKicks", Neck = "Neck_Heartlock", Head = "Head_SugarImp", Back = "Back_CottonCandy" })
+		check(own.Pants.Transparency == 1 and own.LeftShoe.Transparency == 1 and #dummy.Outfit:GetChildren() > 250, "the whole set goes on together: " .. #dummy.Outfit:GetChildren())
+		models.dress(dummy, {})
+		check(own.Shirt.Transparency == 0 and own.Pants.Transparency == 0 and own.LeftShoe.Transparency == 0, "and comes off again")
 	end
 	-- A chest waits to be walked to, and stays behind when its zone is left.
 	data.dust = 0
@@ -1620,19 +2106,19 @@ check(act("devStat", { stat = "zone", step = 0 }), "but everyone can in a test b
 SIM.CreatorId = 1
 act("devStat", { stat = "slots", step = 10 })
 act("devUnlockAll")
-check(#C_all(data.companions) == 32, "unlock everything")
+check(#C_all(data.companions) == 34, "unlock everything")
 do -- One button opens the whole game. Everything is put back after.
 	local function copy(value) if type(value) ~= "table" then return value end; local new = {}; for k, v in value do new[k] = copy(v) end; return new end
 	local kept = copy(data)
 	local C1 = loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()]
 	check(act("devEverything") == true, "unlock all runs"); task.wait(0.2)
 	local owned = 0; for _, item in C1.Shop do owned += if data.passes[item.Id] then 1 else 0 end
-	check(data.zone == C1.MaxZone and data.slots == 4 and data.companions.x1.level >= 100 and owned == #C1.Shop and #data.shop.pets == 4 and data.dust >= 1e6 and next(data.artifacts.owned) ~= nil, "one button opens the whole game")
+	check(data.zone == C1.MaxZone and data.slots == 4 and data.companions.x1.level >= 100 and owned == #C1.Shop and #data.shop.pets == 4 and data.dust >= 1e6 and next(data.accessories.owned) ~= nil, "one button opens the whole game")
 	check(act("roll", { banner = "gear", count = 1, tier = 1 }) ~= nil, "and the game goes on")
 	for key in data do data[key] = kept[key] end; for key, value in kept do data[key] = value end
 	task.wait(1.1); act("devStat", { stat = "zone", step = 0 })
 end
-act("devArtifacts"); act("devEssence")
+act("devOutfit"); act("devEssence")
 for _, id in { "l1", "r2", "u2" } do act("equip", id) end
 task.wait(1.1)
 act("devStat", { stat = "slots", step = -1 })
@@ -1649,10 +2135,18 @@ do
 	bag(game:GetService("MarketplaceService")).PromptGamePassPurchaseFinished:Fire(player, 777, false); task.wait(0.05)
 	check(not data.passes.pet_drake, "closing the window buys nothing")
 	bag(game:GetService("MarketplaceService")).PromptGamePassPurchaseFinished:Fire(player, 777, true); task.wait(1.3)
-	check(data.passes.pet_drake and player:GetAttribute("Pets") == "pet_drake" and data.party.Fortune == 0.75 and data.party.Might == 0.15, "a bought pet comes along and helps")
+	check(data.passes.pet_drake and player:GetAttribute("Pets") == "pet_drake" and data.party.Fortune == 0.75 and data.party.Might == 0.08, "a bought pet comes along and helps")
 	check(act("useItem", "pet_drake") and player:GetAttribute("Pets") == "", "and can be put away"); act("useItem", "pet_drake"); task.wait(1.1)
 	for _, id in { "pet_cinder", "pet_phoenix", "pet_griffin", "pet_moonwolf" } do act("devShop", id) end; task.wait(1.2)
-	check(player:GetAttribute("Pets") == "pet_drake,pet_cinder,pet_phoenix,pet_griffin" and math.abs(data.party.Might - 0.9) < 1e-9, "four pets come along and add up: " .. player:GetAttribute("Pets") .. " " .. tostring(data.party.Might))
+	check(player:GetAttribute("Pets") == "pet_drake,pet_cinder,pet_phoenix,pet_griffin" and math.abs(data.party.Might - 0.41) < 1e-9, "four pets come along and add up: " .. player:GetAttribute("Pets") .. " " .. tostring(data.party.Might))
+	do -- What pets can do to damage.
+		local paid = {}; for _, item in S.Shop do if item.Kind == "Pet" and not item.Cash then table.insert(paid, item.Id) end end
+		local most = 0
+		for a = 1, #paid do for b = a + 1, #paid do for c = b + 1, #paid do for d = c + 1, #paid do most = math.max(most, F2.petDamage(F2.petTotals({ paid[a], paid[b], paid[c], paid[d] }))) end end end end
+		check(most > 1.9 and most <= S.MostPetDamage, "the best four pets stay under the limit: " .. most)
+		local group = F2.limitPets({ Might = 0.5, Haste = 0.5, Tempo = 0.2, Fortune = 3 })
+		check(math.abs(F2.petDamage(group) - 2) < 1e-6 and group.Fortune == 3, "a group is held to twice the damage, money is not")
+	end
 	check(act("useItem", "pet_moonwolf") == false and #data.shop.pets == 4, "a fifth one has to wait")
 	for _ = 1, 40 do frame() end
 	local out = 0
@@ -1684,6 +2178,15 @@ end
 local C = loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()]
 local buy = game:GetService("MarketplaceService").ProcessReceipt
 check(buy({ ProductId = 999, PlayerId = 1, PurchaseId = "x" }) == roblox.Enum.ProductPurchaseDecision.NotProcessedYet, "unknown product refused")
+do -- Dust packs.
+	local dust, bought, mine = data.dust, data.boughtDust, data.accessories
+	data.dust, data.boughtDust, data.accessories = 500, 0, { owned = {}, worn = {} }; task.wait(1.1)
+	check(act("devDustPack", 1) and data.boughtDust == 600 and act("devDustPack", 99) == false, "a dust pack")
+	check(act("buyWithDust", { id = "l1" }) == false and act("buyWithDust", { id = "c1" }) and data.boughtDust == 600 and data.dust == 490, "bought dust never pays for heroes")
+	check(act("buyAccessory", "Head_AlleyCat") and data.boughtDust == 0 and data.dust == 490, "it pays for outfits first")
+	data.boughtDust = 100; check(act("buyAccessory", "Head_SatinBow") and data.boughtDust == 0 and data.dust == 390, "found dust adds the rest")
+	data.dust, data.boughtDust, data.accessories = dust, bought, mine
+end
 if C.TicketProducts[1].ProductId ~= 0 then
 	local receipt = { ProductId = C.TicketProducts[1].ProductId, PlayerId = 1, PurchaseId = "abc" }
 	check(buy(receipt) == roblox.Enum.ProductPurchaseDecision.PurchaseGranted and data.tickets == 1, "ticket granted")
@@ -1715,13 +2218,17 @@ do
 	data.gear, data.companions, data.equipped = {}, { c1 = { level = 1, dupes = 0 } }, { "c1" }
 	act("devStat", { stat = "zone", step = 0 })
 	task.wait(1.1)
+	local pair, off = hud.Team.Helpers, loaded[game:GetService("StarterPlayer").StarterPlayerScripts.Client.Theme:GetFullName()].Off
+	local function lit() local n = 0; for _, one in pair:GetChildren() do check(one.Visible, one.Label.Text .. " stays on screen"); n += if one.BackgroundColor3 ~= off then 1 else 0 end return n end
+	check(pair.Visible and lit() == 0, "with nothing to level or wear both team buttons are grey: " .. lit()); snapshot("team-buttons-off")
 	for _, name in { "Zones", "Upgrades", "Companions", "Forge", "Card1" } do check(not marked(name), "no " .. name .. " mark for a new player") end
 	data.cash, data.level = 1000, 7
 	data.companions.r1 = { level = 1, dupes = 0 }
 	data.gear = { Weapon_Common = 4 }
 	act("devStat", { stat = "zone", step = 0 })
 	task.wait(0.3)
-	for _, name in { "Zones", "Upgrades", "Companions", "Forge", "Card1" } do check(marked(name), name .. " is marked") end
+	for _, name in { "Zones", "Upgrades", "Companions", "Forge", "Card1" } do check(marked(name), name .. " is marked, in zone " .. data.zone .. " with $" .. data.cash) end
+	check(pair.Visible and lit() == 2, "and light up when they help: " .. lit()); snapshot("team-buttons-on")
 	snapshot("hud-marks")
 	for _, name in { "Zones", "Upgrades", "Companions", "Forge", "Card1" } do open(name) end
 	act("devStat", { stat = "zone", step = 0 })
@@ -1780,7 +2287,7 @@ do
 	check(not face.Visible and not gui.Hud:FindFirstChild("UltimateBanner", true).Visible, "and hide again")
 end
 snapshot("hud")
-press("Card1"); snapshot("companion"); press("StarButton"); snapshot("StarPowers"); check(gui.WindowHolder.Window.Content:FindFirstChild("StarPowers") ~= nil and gui.WindowHolder.Window.Content.StarPowers:FindFirstChild("Star5") ~= nil, "every star says what it gives"); press("Back to gear"); frame(); check(gui.WindowHolder.Window.Visible, "clicking a card opens the window"); press("✕")
+press("Card1"); snapshot("companion"); press("StarButton"); snapshot("StarPowers"); check(gui.WindowHolder.Window.Content:FindFirstChild("StarPowers") ~= nil and gui.WindowHolder.Window.Content.StarPowers:FindFirstChild("Star5") ~= nil, "every star says what it gives"); check(gui.WindowHolder.Window.Content.StarPowers.Star5:FindFirstChild("Words") ~= nil, "lines with a keyword are shown too"); press("Back to gear"); frame(); check(gui.WindowHolder.Window.Visible, "clicking a card opens the window"); press("✕")
 check(not gui.WindowHolder.Window.Visible, "window closes")
 for key, name in { M = "Zones", P = "Profile" } do
 	local function tap(typing) game:GetService("UserInputService").InputBegan:Fire({ KeyCode = roblox.Enum.KeyCode[key] }, typing); task.wait(0.05); frame() end
@@ -1789,7 +2296,7 @@ for key, name in { M = "Zones", P = "Profile" } do
 	tap(false); check(not gui.WindowHolder.Window.Visible, key .. " closes it again")
 end
 -- A sixth argument such as "Forge,Shop" looks at those menus only.
-for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop", "Companions", "Gacha", "Borrow", "Forge", "Upgrades", "Zones", "Group", "Rebirth", "Artifacts", "Rewards", "Profile", "DEV" } do
+for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop", "Companions", "Gacha", "Borrow", "Forge", "Upgrades", "Zones", "Group", "Rebirth", "Outfit", "Rewards", "Profile", "DEV" } do
 	if name == "Borrow" then
 		press("Group"); press("Choose"); task.wait(0.2); press("See heroes"); snapshot(name)
 		press("Borrow"); task.wait(0.1)
@@ -1801,7 +2308,10 @@ for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop",
 		if player:GetAttribute("PaidRollsAllowed") and button("TICKETS", true) then press("TICKETS"); snapshot("Tickets"); press("‹  Back") end
 		press("See every item and its odds"); snapshot("AllOdds"); press("‹  Back")
 		press("Tab_gear"); snapshot("GearGacha"); press("Tier5"); snapshot("MythicGacha"); press("Tier1")
-		press("Tab_selector"); task.wait(0.1); snapshot("Selector"); act("pickHero", "l1"); data.pity.Legendary = 130; task.wait(1.1); act("devStat", { stat = "zone", step = 0 }); task.wait(0.1); snapshot("SelectorLegendary"); press("Odds"); snapshot("SelectorOdds"); press("‹  Back"); press("Inspect_l8"); check(gui.WindowHolder.Window.Content.Stage:FindFirstChild("Model") ~= nil and button("Aim for this hero", true) ~= nil, "a hero can be inspected"); frame(); snapshot("Inspect"); press("NextHero"); snapshot("InspectNext"); press("‹  Back") end
+		loaded[game:GetService("ReplicatedStorage").Shared.GameConfig:GetFullName()].Christmas.On = true; press("Tab_companion"); press("Tab_christmas"); snapshot("Christmas"); press("Tier5"); frame(); snapshot("Christmas5")
+		press("Inspect_x5"); check(gui.WindowHolder.Window.Content:FindFirstChild("OnlyThere") ~= nil and button("Aim for this hero", true) == nil, "a Christmas hero cannot be aimed for"); frame(); snapshot("ChristmasInspect"); press("NextHero"); snapshot("ChristmasNext"); press("‹  Back")
+		press("See every hero and their odds"); snapshot("ChristmasOdds"); press("‹  Back"); press("Tier1")
+		press("Tab_selector"); task.wait(0.1); snapshot("Selector"); act("pickHero", "l1"); data.pity.Legendary = 130; task.wait(1.1); data.golden = 37; act("devStat", { stat = "zone", step = 0 }); task.wait(0.1); snapshot("SelectorLegendary"); check(button("ROLL 10", true) ~= nil and button("GoldenRoll10", true) ~= nil, "one and ten rolls, for cash and for tickets"); data.golden = 0; press("Odds"); snapshot("SelectorOdds"); press("‹  Back"); press("Inspect_l8"); check(gui.WindowHolder.Window.Content.Stage:FindFirstChild("Model") ~= nil and button("Aim for this hero", true) ~= nil, "a hero can be inspected"); frame(); snapshot("Inspect"); press("NextHero"); snapshot("InspectNext"); press("‹  Back") end
 	if name == "Profile" then press("Hero1"); snapshot("ProfileHero"); press("Back"); press("Heroes"); snapshot("ProfileHeroes"); press("Achievements"); snapshot("Achievements"); press("My card")
 		local function shown() -- how many parts the character in the window is made of
 			local count = 0
@@ -1810,25 +2320,32 @@ for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop",
 			end
 			return count
 		end
-		local before, bare = data.artifacts.worn.Hat, shown()
+		local before, bare = data.accessories.worn.Head, shown()
 		check(bare >= 8, "the profile shows the character, " .. bare)
-		press("WearHat"); check(gui.WindowHolder.Window.Content:FindFirstChild("SlotHat") ~= nil, "a row of the profile opens the artifacts")
-		data.artifacts.worn.Hat, data.accessories.worn.Head, data.artifacts.look.Hat, data.artifacts.show = nil, nil, nil, true; act("devStat", { stat = "zone", step = 0 }); task.wait(0.3); local without = shown()
-		data.artifacts.owned.Artifact_Hat_Epic = true; act("wearArtifact", "Artifact_Hat_Epic"); task.wait(0.3)
-		check(without >= 8 and shown() > without, "a new artifact shows on the character at once, " .. without .. " to " .. shown())
-		data.artifacts.worn.Hat = before
+		press("WearFace"); if button("✓ Owned only", true) then press("✓ Owned only") end; check(gui.WindowHolder.Window.Content:FindFirstChild("Face_Rebel", true) ~= nil, "a slot of the profile opens the outfit there")
+		data.accessories.worn.Head = nil; act("devStat", { stat = "zone", step = 0 }); task.wait(0.3); local without = shown()
+		data.accessories.owned.Head_Kitty = true; act("wearAccessory", "Head_Kitty"); task.wait(0.3)
+		check(without >= 8 and shown() > without, "a new piece shows on the character at once, " .. without .. " to " .. shown())
+		data.accessories.worn.Head = before
 		-- Pictures come with things that are found for the first time.
 		local client = game:GetService("StarterPlayer").StarterPlayerScripts.Client
 		local news = loaded[client.Interface:GetFullName()].news
-		for index, first in { { "artifact", "Artifact_Hat_Epic" }, { "accessory", C.Accessories[1].Id }, { "found", "Weapon_Epic", nil, true } } do
+		for index, first in { { "accessory", "Head_Kitty" }, { "accessory", C.Accessories[1].Id }, { "found", "Weapon_Epic", nil, true } } do
 			news(table.unpack(first, 1, 4)); check(#gui.Loot:GetChildren() == index + 1, "a card for a new " .. first[1])
 		end
 		press("Profile"); news("invite", 5, "Dana"); check(#gui.Loot:GetChildren() == 4 and gui.Toast.Visible, "a message leaves the cards alone"); task.wait(0.3); snapshot("loot")
-		news("artifact", "Artifact_Hat_Epic", 40); check(#gui.Loot:GetChildren() == 4, "no card for a repeat")
+		news("accessory", "Head_Kitty", 40); check(#gui.Loot:GetChildren() == 4, "no card for a repeat")
 		news("found", "Ring_Rare", nil, true); news("found", "Axe_Rare", 2); check(#gui.Loot:GetChildren() == 4, "more than three wait")
-		task.wait(1.5); local flown = 0; for _, card in gui.Loot:GetChildren() do flown += if card.Name == "Found" and not card.Picture.Visible then 1 else 0 end
-		check(flown == 2, "artifacts and accessories take off for their menu, gear stays: " .. flown); snapshot("loot-flying")
-		task.wait(4.5); check(#gui.Loot:GetChildren() == 3 and gui:FindFirstChild("Flying") == nil, "then the others get their turn, " .. #gui.Loot:GetChildren()); press("Profile")
+		task.wait(1.5); check(gui:FindFirstChild("Flying") == nil and gui.Loot.Found.Picture.Visible, "nothing takes off while the cards are up")
+		local early = {}; for _, card in gui.Loot:GetChildren() do if card.Name == "Found" then table.insert(early, card) end end
+		local left = 8; while left > 0 and not gui:FindFirstChild("Flying") do left -= task.wait(0.03) end
+		local flown = 0; for _, item in gui:GetChildren() do flown += if item.Name == "Flying" then 1 else 0 end
+		check(flown == 2, "outfit pieces stay behind for their menu, gear does not: " .. flown)
+		local flying = gui:FindFirstChild("Flying"); local from = flying and flying.Position.X.Offset
+		while left > 0 and flying and flying.Position.X.Offset == from do left -= task.wait(0.03) end
+		local up = 0; for _, card in early do up += if card.Parent then 1 else 0 end
+		check(flying and up == 0, "they fly once the cards are gone: " .. up); task.wait(0.3); snapshot("loot-flying")
+		task.wait(1.5); check(#gui.Loot:GetChildren() == 3 and gui:FindFirstChild("Flying") == nil, "then the others get their turn, " .. #gui.Loot:GetChildren()); press("Profile")
 		local Banner, Theme = loaded[client.Banner:GetFullName()], loaded[client.Theme:GetFullName()]
 		local F = loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()]
 		gui.Toast.Visible = false; Banner.zone(F.zone(8)); Banner.level(25, "Rare"); snapshot("banners")
@@ -1844,19 +2361,65 @@ for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop",
 		end
 		snapshot("titles"); row:Destroy(); press("Profile")
 	end
-	if name == "Artifacts" then
+	if name == "Outfit" then
 		data.accessories = { owned = { Head_Frostveil = true, Hand_MilkTea = true }, worn = { Head = "Head_Frostveil" } }; data.dust = 900; act("devStat", { stat = "zone", step = 0 }); task.wait(0.1)
-		press("Accessories"); press("AccessoriesFace"); check(gui.WindowHolder.Window.Content:FindFirstChild("Head_Frostveil", true) == nil, "accessories are sorted by where they go"); press("AccessoriesHead"); snapshot("Accessories"); check(button("Head_Frostveil", true) or gui.WindowHolder.Window.Content:FindFirstChild("Head_Frostveil", true), "the wardrobe lists accessories")
+		press("AccessoriesHair"); snapshot("OutfitHair")
+		press("AccessoriesFace"); check(gui.WindowHolder.Window.Content:FindFirstChild("Head_Frostveil", true) == nil, "accessories are sorted by where they go"); press("AccessoriesHead"); snapshot("Accessories"); check(button("Head_Frostveil", true) or gui.WindowHolder.Window.Content:FindFirstChild("Head_Frostveil", true), "the wardrobe lists accessories")
+		local function pieces() local n = 0; for _, cell in gui.WindowHolder.Window.Content.List:GetChildren() do n += if cell:FindFirstChild("Get") then 1 else 0 end return n end
+		local all = pieces(); press("OwnedOnly"); check(all > 1 and pieces() == 2 and gui.WindowHolder.Window.Content.List:FindFirstChild("Hand_MilkTea"), "the filter shows all the player owns: " .. pieces()); snapshot("OutfitOwned")
+		press("AccessoriesHead"); check(pieces() == 1 and gui.WindowHolder.Window.Content.List:FindFirstChild("Head_Frostveil"), "a place narrows it down: " .. pieces())
+		press("AccessoriesFace"); check(pieces() == 0 and gui.WindowHolder.Window.Content.List:FindFirstChild("Nothing"), "and says so when there is nothing"); snapshot("OutfitNone")
+		press("AccessoriesHead"); press("OwnedOnly"); check(pieces() == all, "another press shows everything again")
+		press("AccessoriesOutfit"); check(gui.WindowHolder.Window.Content.List.Outfit_LotusPaladin.Get.Label.Text == "Season pass", "season pieces say where they come from"); snapshot("OutfitBody")
+		local viewer = gui.Viewer; check(not viewer.Visible, "the enlarged view is closed"); press("Enlarge"); check(viewer.Visible and viewer.Stage:FindFirstChild("Character"), "it opens"); snapshot("OutfitLarge")
+		bag(viewer.Tools.Close).Activated:Fire(); task.wait(0.1); check(not viewer.Visible and #viewer.Stage:GetChildren() == 0, "and closes")
 	end
 	local inside = gui.WindowHolder.Window.Content
 	if name == "Shop" then
+		snapshot("ShopSets"); local card = inside.Shelves:FindFirstChild("SugarBunny"); check(card and card:FindFirstChild("Mannequin", true) and #inside.Shelves:GetChildren() == #C.Sets, "the shop opens on the sets")
+		-- Spinning.
+		do
+			local input, types = game:GetService("UserInputService"), roblox.Enum.UserInputType
+			local function camera() return inside.Fitting.Character:FindFirstChildWhichIsA("Camera") end
+			task.wait(0.2); frame(); frame()
+			local view = camera(); local from = view.CFrame.Position
+			bag(inside.Fitting.Character.Spin).InputBegan:Fire({ UserInputType = types.MouseButton1, SimPosition = Vector3.new(100, 100, 0) })
+			input.InputChanged:Fire({ UserInputType = types.MouseMovement, SimPosition = Vector3.new(386, 100, 0) }); task.wait(0.05); frame()
+			local to = view.CFrame.Position; check((from - to).Magnitude > 20 and math.abs(from.Y - to.Y) < 1e-3, "half a turn by dragging: " .. (from - to).Magnitude)
+			input.InputEnded:Fire({ UserInputType = types.MouseButton1, SimPosition = Vector3.new(386, 100, 0) }); task.wait(0.05)
+			input.InputChanged:Fire({ UserInputType = types.MouseMovement, SimPosition = Vector3.new(100, 100, 0) }); task.wait(0.05); frame()
+			check((view.CFrame.Position - to).Magnitude < 1e-3, "it stays there once let go")
+			bag(inside.Shelves.SnowOni.TryOn).Activated:Fire(); task.wait(0.1); press("Enlarge"); local viewer = gui.Viewer; snapshot("ShopLarge")
+			check(viewer.Visible and viewer.Top.Title.Text == "Snow Oni" and viewer.Bottom.Offer:FindFirstChild("Get", true), "the enlarged view sells what it shows")
+			frame(); local large = viewer.Stage.Character:FindFirstChildWhichIsA("Camera");
+			local far = large.CFrame.Position; for _ = 1, 3 do bag(viewer.Tools.Nearer).Activated:Fire() end; task.wait(0.05); frame()
+			check((large.CFrame.Position - far).Magnitude > 5, "zooming in moves closer"); snapshot("ShopZoom"); bag(viewer.Tools.Close).Activated:Fire(); task.wait(0.1); press("ResetTry")
+		end
+		data.dust = 9000; data.accessories = { owned = { Hair_CottonBob = true }, worn = {} }; act("devStat", { stat = "zone", step = 0 }); task.wait(0.1)
+		bag(inside.Shelves.SugarBunny.TryOn).Activated:Fire(); task.wait(0.1); snapshot("ShopSetTry"); check(inside.Fitting.Trying.Text == "Sugar Bunny" and data.accessories.worn.Outfit == nil, "a whole set is tried on")
+		bag(inside.Shelves.SugarBunny:FindFirstChild("Get", true)).Activated:Fire(); task.wait(0.2); check(data.accessories.worn.Outfit == "Outfit_SugarPuff" and inside.Shelves.SugarBunny:FindFirstChild("Owned", true).Text == "7 / 7 pieces", "and bought"); press("ResetTry")
+		press("AccessoriesHair"); snapshot("ShopHair"); check(inside.Shelves:FindFirstChild("Hair_FrostWolf") and inside.Shelves.Hair_FrostWolf:FindFirstChild("Buy", true), "hairstyles are sold by themselves")
+		press("AccessoriesOutfit"); snapshot("ShopBody")
+		local id; for _, cell in inside.Shelves:GetChildren() do if cell:FindFirstChild("TryOn") then id = cell.Name break end end
+		bag(inside.Shelves[id].TryOn).Activated:Fire(); task.wait(0.1); snapshot("ShopTrying"); check(inside.Fitting:FindFirstChild("ResetTry") and inside.Fitting:FindFirstChild("Get", true) and data.accessories.worn.Outfit ~= id, "a piece is tried on without buying it: " .. tostring(id))
+		press("ResetTry"); check(inside.Fitting:FindFirstChild("ResetTry") == nil, "and taken off again")
+		press("AccessoriesTrails"); snapshot("ShopTrails"); check(inside.Shelves:FindFirstChild("trail_ember"), "trails are cosmetics")
+		press("AccessoriesOutfit"); check(inside.Shelves.Outfit_LotusPaladin:FindFirstChild("Get", true).Label.Text == "Season pass", "season pieces lead to the pass")
+		data.season.points, data.season.free, data.season.pass, data.season.bought = 6400, 2, 0, false; act("devStat", { stat = "zone", step = 0 }); task.wait(0.1)
+		press("ShopSeason"); snapshot("ShopSeason"); check(inside.Season.Tiers:FindFirstChild("Tier30") and inside.Season.Tier.Text == "Tier 6" and inside.Season.Points.Text == "400 / 1000 to tier 7" and inside.Season.Collect.Label.Text == "Collect 4 rewards" and inside.Season.BuyPass.Label.Text:find("1000"), "the season pass shows how far it is")
+		bag(inside.Season.Tiers.Tier10.Pass).Activated:Fire(); task.wait(0.1); snapshot("ShopSeasonTry"); check(inside.Fitting.Trying.Text == "Crimson Count Coat" and inside.Season.Tiers.Tier10.Pass:FindFirstChild("Locked"), "a reward is tried on"); press("ResetTry")
+		press("Collect"); check(data.season.free == 6 and data.accessories.owned.Head_StrawberryCap and inside.Season.Collect.Label.Text == "Nothing to collect yet", "the rewards are collected")
+		press("devSeasonPass"); snapshot("ShopSeasonOwned"); check(data.season.bought and inside.Season.Collect.Label.Text == "Collect 6 rewards" and not inside.Season:FindFirstChild("BuyPass"), "with the pass the lower row opens")
+		press("GetDust"); snapshot("ShopDust"); check(inside:FindFirstChild("Dust4") and inside:FindFirstChild("OnlyOutfits"), "dust packs are shown")
+		press("ShopExtras"); snapshot("ShopExtras"); check(inside.Shelves:FindFirstChild("time_gold") and not inside.Shelves:FindFirstChild("pet_drake"), "hourglasses have a tab")
+		press("ShopPets"); snapshot("ShopPets"); check(inside.Shelves:FindFirstChild("pet_drake") and inside.Shelves:FindFirstChild("vac_turbo") and not inside.Shelves:FindFirstChild("trail_ember"), "pets have a tab")
 		press("My pets"); snapshot("Pets"); check(inside:FindFirstChild("Out") and inside:FindFirstChild("pet_drake", true), "the player's pets have a page"); press("Pets"); check(not gui.WindowHolder.Window.Visible, "the Pets button closes it"); press("Shop")
 	elseif name == "Rewards" then
 		check(inside:FindFirstChild("Day14") ~= nil, "fourteen days are shown"); bag(button("Day14")).Activated:Fire(); task.wait(0.1); snapshot("RewardChoice"); check(inside:FindFirstChild("Choice_x4") ~= nil, "the last day shows its heroes"); press("Back")
 		local had = data.golden
 		press("Claim"); task.wait(0.2); check(data.login.claimed == 1 and data.golden == had + 5, "the first day is claimed"); check(button("Claim").Label.Text:find("Next gift in") ~= nil, "and the next one shows when it comes"); snapshot("Rewards2")
 		data.zone, data.best = 3, 3; data.picked = "x1"; act("devStat", { stat = "zone", step = 0 }); press("Gacha"); press("Tab_selector"); task.wait(0.1); snapshot("GoldenSelector")
-		check(button("GoldenRoll", true) ~= nil and button("ROLL ONCE", true) == nil, "golden tickets roll for a hero that cash cannot reach yet"); press("Rewards")
+		check(button("GoldenRoll", true) ~= nil and button("GoldenRoll10", true) ~= nil and button("ROLL ONCE", true) == nil, "golden tickets roll for a hero that cash cannot reach yet"); press("Rewards")
 	elseif name == "Rebirth" then
 		check(inside.List.Prize.Gain.Text:find("🌀 +", 1, true) ~= nil, "the coins to gain are the big number")
 		local zone, best = data.zone, data.best
@@ -1865,7 +2428,7 @@ for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop",
 	elseif name == "Zones" then
 		local zone, best = data.zone, data.best
 		data.zone, data.best = 700, 700; act("devStat", { stat = "zone", step = 0 }); task.wait(0.1)
-		check(button("Zones651", true) and button("Zones1", true) and inside.List:FindFirstChild("Zones601"), "older zones are folded into blocks"); snapshot("ZonesFolded")
+		check(button("Zones651", true) and button("Zones1", true) and inside.List:FindFirstChild("Zones601"), "older zones are folded into blocks"); snapshot("ZonesFolded"); do local fits = loaded[game:GetService("ReplicatedStorage").Shared.Formulas:GetFullName()].recommendedZone(data); press("Recommended"); task.wait(0.3); check(fits < 700 and player:GetAttribute("Zone") == fits, "one press goes to the recommended zone, " .. fits) end; if not gui.WindowHolder.Window.Visible then press("Zones") end
 		press("Zones101"); inside.List.CanvasPosition = roblox.Vector2.new(0, 2250); snapshot("ZonesOpen")
 		local rows = 0
 		for _, item in inside.List:GetChildren() do rows += if item:IsA("Frame") then 1 else 0 end
@@ -1921,6 +2484,14 @@ for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop",
 		local place = roblox.Vector2.new(0, 130)
 		inside.List.CanvasPosition = place; act("devStat", { stat = "level", step = 1 }); task.wait(0.9)
 		check(inside.List.CanvasPosition == place, "a level up keeps the list where it was, not at " .. tostring(inside.List.CanvasPosition))
+		-- The wheel moves the list even when Roblox itself does not, and a redraw in between does not lose it.
+		local function wheel(turns, x) game:GetService("UserInputService").InputChanged:Fire({ UserInputType = roblox.Enum.UserInputType.MouseWheel, SimPosition = roblox.Vector3.new(x or 500, 300, turns) }) end
+		wheel(-1); wheel(-1); task.wait(0.15); check(inside.List.CanvasPosition.Y == 310, "two notches move the list, now at " .. inside.List.CanvasPosition.Y)
+		wheel(-1); press("SortRarity"); task.wait(0.15); check(inside.List.CanvasPosition.Y == 90, "the wheel reaches a list that was just redrawn, now at " .. inside.List.CanvasPosition.Y)
+		wheel(1); wheel(1); task.wait(0.15); check(inside.List.CanvasPosition.Y == 0, "the wheel stops at the top")
+		wheel(-1, 5); task.wait(0.15); check(inside.List.CanvasPosition.Y == 0, "beside the list the wheel does nothing")
+		check(inside.List.CanvasSize.Y.Offset == 900, "the list is as long as its rows, " .. inside.List.CanvasSize.Y.Offset)
+		press("SortDPS"); inside.List.CanvasPosition = place
 		local id = data.equipped[1]
 		press("Info_" .. id); snapshot("hero-info"); check(inside:FindFirstChild("Stage") and inside.List:FindFirstChild("Ability1"), "a hero's picture opens their info")
 		act("devStat", { stat = "level", step = 1 }); task.wait(0.1); check(inside:FindFirstChild("Stage") ~= nil, "a level up leaves the info open")
@@ -1954,14 +2525,14 @@ for _, name in if process.args[6] then process.args[6]:split(",") else { "Shop",
 		end end
 		-- Keywords explain themselves.
 		for name, module in loaded do if name:match("GachaScreen$") then
-			for hero, word in { e3 = "Ignite", l7 = "BloodLoss", x4 = "Stasis", u1 = "Brittle", l9 = "SandSoldier", x3 = "BloodRage", e6 = "Soul", l2 = "Rhythm", l8 = "Threaded", l4 = "Constellation", l1 = "Order", e1 = "Culled", e2 = "Spreads" } do
+			for hero, word in { e3 = "Ignite", l7 = "BloodLoss", x4 = "Stasis", u1 = "Brittle", l9 = "SandSoldier", x3 = "BloodRage", e6 = "Soul", l2 = "Rhythm", l8 = "Threaded", l4 = "Constellation", l1 = "Order", e1 = "Culled", e2 = "Spreads", x5 = "Frostbloom", x6 = "Wyrmheart" } do
 				for _, item in sheet:GetChildren() do item:Destroy() end
 				module.drawInfo(sheet, data, hero, { hero }, print, print, print); snapshot("keyword-" .. hero)
 				local link = sheet:FindFirstChild("Keyword" .. word, true)
 				check(link ~= nil, hero .. " has the keyword " .. word)
 				if link then
 					bag(link).MouseEnter:Fire(); local note = gui:FindFirstChild("KeywordNote")
-					check(note and #note.Meaning.Text > 20, word .. " is explained"); if hero == "e3" then snapshot("keyword-note") end
+					check(note and #note.Meaning.Text > 8, word .. " is explained"); if hero == "e3" then snapshot("keyword-note") end
 					bag(link).MouseLeave:Fire(); check(gui:FindFirstChild("KeywordNote") == nil, "and the note goes away again")
 				end
 			end

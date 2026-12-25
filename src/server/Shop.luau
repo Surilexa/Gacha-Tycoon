@@ -32,16 +32,38 @@ local function show(data, item)
 	end
 end
 
--- Remembers that an item is owned. Accessories stay in the player's data, everything else is looked up on every visit.
-local function own(data, item)
-	if Formulas.getAccessory(item.Id) then
-		data.accessories.owned[item.Id] = true
-	else
-		data.passes[item.Id] = true
+-- The player owns every piece of an outfit set now.
+function Shop.giveSet(data, id)
+	local _, pieces = Formulas.getSet(id)
+	for _, piece in pieces do
+		data.accessories.owned[piece.Id] = true
 	end
 end
 
-local forSale = table.move(GameConfig.Accessories, 1, #GameConfig.Accessories, #GameConfig.Shop + 1, table.clone(GameConfig.Shop))
+-- Remembers that an item is owned. Outfit pieces and pets for game money stay in the player's data, everything else is looked up on every visit.
+local function own(data, item)
+	if Formulas.getSet(item.Id) then
+		Shop.giveSet(data, item.Id)
+	elseif Formulas.getAccessory(item.Id) then
+		data.accessories.owned[item.Id] = true
+	else
+		data.passes[item.Id] = true
+		if item.Cash then
+			data.pets[item.Id] = true
+		end
+	end
+end
+
+-- Hands over something that was paid for with game money.
+function Shop.give(data, item)
+	own(data, item)
+	show(data, item)
+end
+
+local forSale = {}
+for _, list in { GameConfig.Shop, GameConfig.Accessories, GameConfig.Sets } do
+	table.move(list, 1, #list, #forSale + 1, forSale)
+end
 
 -- Looks up everything the player bought before. onFound runs once at the end if there was anything.
 function Shop.check(player, onFound)

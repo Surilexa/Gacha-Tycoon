@@ -92,21 +92,21 @@ function ArtifactScreen.draw(content, state, actions)
 
 	for index, slot in GameConfig.ArtifactSlots do
 		local worn = mine.worn[slot.Name]
-		local button = Theme.button("", if slot.Name == slotName then Theme.Accent else Theme.Row, UDim2.fromOffset(LEFT + (index - 1) * 122, 0), UDim2.fromOffset(116, 56), function()
+		local button = Theme.button("", if slot.Name == slotName then Theme.Accent else Theme.Row, UDim2.fromOffset(LEFT + (index - 1) * 98, 0), UDim2.fromOffset(92, 56), function()
 			slotName = slot.Name
 			actions.redraw()
 		end)
 		button.Name = "Slot" .. slot.Name
 		button.Parent = content
 		if worn then
-			Theme.artifactPicture(worn, UDim2.fromOffset(6, 7), UDim2.fromOffset(42, 42)).Parent = button
+			Theme.artifactPicture(worn, UDim2.fromOffset(4, 12), UDim2.fromOffset(32, 32)).Parent = button
 		else
-			text(slot.Icon, 24, Theme.Text, UDim2.fromOffset(6, 7), UDim2.fromOffset(42, 42), { TextXAlignment = CENTER, TextTransparency = 0.6, Parent = button })
+			text(slot.Icon, 20, Theme.Text, UDim2.fromOffset(4, 12), UDim2.fromOffset(32, 32), { TextXAlignment = CENTER, TextTransparency = 0.6, Parent = button })
 		end
-		text(slot.Name, 13, Theme.Text, UDim2.fromOffset(54, if worn then 5 else 10), UDim2.fromOffset(60, 16), { Font = Theme.Bold, Parent = button })
-		text(if worn then "+" .. Theme.percent(Formulas.artifactValue(worn)) else "Empty", 12, if worn then Theme.Gold else Theme.Muted, UDim2.fromOffset(54, if worn then 21 else 28), UDim2.fromOffset(60, 16), { Font = Theme.Bold, Parent = button })
+		text(slot.Name, 11, Theme.Text, UDim2.fromOffset(39, if worn then 5 else 10), UDim2.fromOffset(53, 16), { Font = Theme.Bold, Parent = button })
+		text(if worn then "+" .. Theme.percent(Formulas.artifactValue(worn)) else "Empty", 12, if worn then Theme.Gold else Theme.Muted, UDim2.fromOffset(39, if worn then 21 else 28), UDim2.fromOffset(53, 16), { Font = Theme.Bold, Parent = button })
 		if worn then
-			text(slot.Short, 10, Theme.Text, UDim2.fromOffset(54, 37), UDim2.fromOffset(60, 12), { Font = Theme.Bold, Parent = button })
+			text(slot.Short, 9, Theme.Text, UDim2.fromOffset(39, 37), UDim2.fromOffset(53, 12), { Font = Theme.Bold, Parent = button })
 		end
 	end
 

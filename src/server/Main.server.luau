@@ -4,6 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
 local Achievements = require(ReplicatedStorage.Shared.Achievements)
+local Guide = require(ReplicatedStorage.Shared.Guide)
+local OutfitLibrary = require(ReplicatedStorage.Shared.OutfitLibrary)
 local Actions = require(script.Parent.Actions)
 local Arenas = require(script.Parent.Arenas)
 local Battle = require(script.Parent.Battle)
@@ -15,7 +17,10 @@ local Mobs = require(script.Parent.Mobs)
 local Outfits = require(script.Parent.Outfits)
 local Profiles = require(script.Parent.Profiles)
 local Purchases = require(script.Parent.Purchases)
+local Seasons = require(script.Parent.Seasons)
 local Shop = require(script.Parent.Shop)
+
+OutfitLibrary.collect()
 
 local ACTIONS_PER_SECOND = 12
 local LOOKS = { friends = true, viewProfile = true } -- actions that change nothing
@@ -85,16 +90,22 @@ local function sync(player)
 		xp = data.xp,
 		zone = data.zone,
 		best = data.best,
+		guide = data.guide,
+		starterPull = data.starterPull,
 		picked = data.picked,
 		pity = data.pity,
+		christmasPity = data.christmasPity,
 		slots = data.slots,
 		magnet = data.magnet,
+		upgrades = data.upgrades,
 		tickets = data.tickets,
 		golden = data.golden,
+		beaten = data.beaten,
 		login = data.login,
+		season = data.season,
 		dust = data.dust,
+		boughtDust = data.boughtDust,
 		essence = data.essence,
-		artifacts = data.artifacts,
 		accessories = data.accessories,
 		aura = data.aura,
 		passes = data.passes,
@@ -161,11 +172,11 @@ local function syncAll(player)
 	end
 end
 
--- Swift feet from the rebirth shop and from pets.
+-- Swift feet from the Upgrades menu, the rebirth shop and pets.
 local function updateSpeed(player, profile)
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		humanoid.WalkSpeed = 16 * (1 + Formulas.perk(profile.data, "swift")) * (1 + Formulas.petBonus(profile.data, "Swift"))
+		humanoid.WalkSpeed = 16 * (1 + Formulas.perk(profile.data, "swift")) * (1 + Formulas.petBonus(profile.data, "Swift")) * (1 + Formulas.upgrade(profile.data, "speed"))
 	end
 end
 
@@ -189,6 +200,7 @@ local function shareAuras()
 					end
 				end
 			end
+			party = Formulas.limitPets(party)
 			Battle.setBlessings(player, blessings)
 			local data = profile.data
 			local changed = math.abs(total - data.aura) > 1e-6
@@ -223,6 +235,20 @@ local function award(player, profile)
 	end
 end
 
+-- Ends the step of the guide that a new player has just finished, one at a time so that each can be read.
+local function advance(player, profile)
+	local data = profile.data
+	if Guide.isDone(data) then
+		local index = data.guide
+		data.guide += 1
+		for name, amount in Guide.Steps[index].Reward do
+			data[name] += amount
+		end
+		newsRemote:FireClient(player, "guide", index)
+		syncAll(player)
+	end
+end
+
 local function addXp(profile, amount)
 	local data = profile.data
 	data.xp += amount
@@ -236,25 +262,7 @@ local function addXp(profile, amount)
 	end
 end
 
--- Artifacts go straight to their owner. A repeat turns into dust.
-local function giveArtifact(player, profile, zone)
-	local slot = GameConfig.ArtifactSlots[random:NextInteger(1, #GameConfig.ArtifactSlots)]
-	local rarity = Formulas.getGear(Formulas.pick("gear", Formulas.tierFor(zone), random:NextNumber() * 100)).Rarity
-	rarity = if rarity == "Mythic" then "Legendary" else rarity -- the best there is
-	local id = "Artifact_" .. slot.Name .. "_" .. rarity
-	local mine = profile.data.artifacts
-	local dust = mine.owned[id] and GameConfig.Dust.Recycle[rarity] * GameConfig.ArtifactDrops.RepeatDust
-	if dust then
-		profile.data.dust += dust
-	else
-		mine.owned[id] = true
-		mine.worn[slot.Name] = mine.worn[slot.Name] or id -- the first one goes on by itself
-	end
-	profile.revision += 1
-	newsRemote:FireClient(player, "artifact", id, dust)
-end
-
--- The same for an accessory from a chest or a boss.
+-- An outfit piece from a chest or a boss goes straight to its owner. A repeat turns into dust.
 local function giveAccessory(player)
 	local profile = Profiles.get(player)
 	local id = Formulas.pickAccessory(random:NextNumber() * 100)
@@ -307,7 +315,7 @@ Mobs.onKilled = function(mob)
 			stats.kills += 1
 			stats.bosses += if boss then 1 else 0
 			local function bonus(perk, stat)
-				return Formulas.perk(profile.data, perk) * (1 + Formulas.artifactBonus(profile.data, stat)) * (1 + Formulas.petBonus(profile.data, stat))
+				return Formulas.perk(profile.data, perk) * (1 + Formulas.petBonus(profile.data, stat))
 			end
 			addXp(profile, math.floor(Formulas.mobXp(mob.level) * (if boss then boss.Xp else 1) * bonus("wisdom", "Wisdom") * share + 0.5))
 			local pay = if boss then Formulas.boss(mob.zone, bonus("fortune", "Fortune")).cash else Formulas.mobCash(mob.level) * bonus("fortune", "Fortune")
@@ -324,11 +332,15 @@ Mobs.onKilled = function(mob)
 				local gear = Formulas.pick("gear", Formulas.tierFor(mob.zone), random:NextNumber() * 100)
 				Drops.spawn(player, mob.position + Vector3.new(0, 1.5 - mob.width / 2, 0), 0, gear)
 			end
-			if random:NextNumber() < (if boss then GameConfig.ArtifactDrops.BossChance else GameConfig.ArtifactDrops.Chance) * share then
-				giveArtifact(player, profile, mob.zone)
-			end
 			if boss and random:NextNumber() < GameConfig.Chests.BossChance * share then
 				giveAccessory(player)
+			end
+			if boss and share >= GameConfig.BossTickets.LeastShare then
+				local tickets = Formulas.bossTickets(mob.zone, profile.data)
+				profile.data.beaten[tostring(mob.zone)] = true
+				profile.data.golden += tickets
+				profile.revision += 1
+				newsRemote:FireClient(player, "tickets", tickets, profile.data.golden)
 			end
 			sync(player)
 		end
@@ -436,7 +448,14 @@ end
 Arenas.start()
 Battle.start(remotes)
 Drops.start(dropRemote)
-Purchases.start(syncAll)
+Purchases.start(function(player, dust, pass)
+	if dust then
+		newsRemote:FireClient(player, "dust", dust)
+	elseif pass then
+		newsRemote:FireClient(player, "seasonPass")
+	end
+	syncAll(player)
+end)
 Shop.start(function(player, item)
 	newsRemote:FireClient(player, "bought", item.Id)
 	syncAll(player)
@@ -471,7 +490,18 @@ while true do
 			local profile = Profiles.get(player)
 			if profile then
 				profile.data.stats.group = math.max(profile.data.stats.group, #Groups.of(player).members)
+				local changed, missions, tiers = Seasons.step(profile, os.clock())
+				for _, id in missions do
+					newsRemote:FireClient(player, "mission", id)
+				end
+				if tiers > 0 then
+					newsRemote:FireClient(player, "tier", (Formulas.seasonTier(Formulas.season(), profile.data.season.points)))
+				end
+				if changed then
+					syncAll(player)
+				end
 				award(player, profile)
+				advance(player, profile)
 				nextChest[player] = nextChest[player] or os.clock() + GameConfig.Chests.First
 				if os.clock() >= nextChest[player] then
 					placeChest(player)

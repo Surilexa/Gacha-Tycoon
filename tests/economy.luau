@@ -25,6 +25,22 @@ for tier, entry in C.Tiers do
 			assert( F.selectorChance(star, tier, star.Id) > F.chance("companion", star, tier), star.Id)
 		end
 	end
+	-- And the Christmas banner, before and at the guarantee.
+	for _, count in { 0, C.Christmas.Pity - 2, C.Christmas.Pity - 1 } do
+		local total, special = 0, 0
+		for _, item in F.christmasItems() do
+			local chance = F.christmasChance(item, tier, count)
+			total += chance
+			special += if item.Season then chance else 0
+		end
+		assert(math.abs(total - 100) < 1e-9 and special == (if count == C.Christmas.Pity - 1 then 100 else C.Christmas.Odds[tier]), "Christmas odds")
+	end
+	for _, hero in F.christmasHeroes() do
+		assert(F.chance("companion", hero, tier) == 0 and not F.canPick(hero.Id, tier), "only at Christmas")
+		for _, other in C.Companions do
+			assert(other.Season or other.Rarity ~= hero.Rarity or F.christmasChance(hero, tier) > F.chance("companion", other, tier) * 5, "a far better chance than of the other Ultimates")
+		end
+	end
 	local least = F.chance("companion", F.getCompanion("l1"), tier)
 	print(string.format("tier %d from zone %d: Legendary %.2f%%, Ultimate %.2f%%, a picked Legendary %.2f%% instead of %.2f%%", tier, entry.Zone, entry.Odds.Legendary, entry.Odds.Ultimate, F.selectorChance(F.getCompanion("l1"), tier, "l1"), least))
 end
@@ -60,7 +76,7 @@ for _, companion in C.Companions do
 end
 
 local function newPlayer()
-	local p = { cash = 0, level = 1, xp = 0, zone = 1, slots = 1, vac = 0, owned = { c1 = { level = 1, dupes = 0 } }, rolls = 0, gear = {}, equipped = {}, perks = {}, passes = {}, coins = 0, best = 1 }
+	local p = { cash = 0, level = 1, xp = 0, zone = 1, slots = 1, vac = 0, owned = { c1 = { level = 1, dupes = 0 }, c2 = { level = 1, dupes = 0 }, c3 = { level = 1, dupes = 0 } }, rolls = 0, gear = {}, equipped = {}, perks = {}, passes = {}, coins = 0, best = 1 }
 	p.companions = p.owned
 	return p
 end
@@ -80,12 +96,12 @@ local function play(p, stop)
 	local function spread(list)
 		local sum = 0
 		for i = 1, math.min(p.slots, #list) do
-			local id, level = list[i].id, p.owned[list[i].id].level
-			local splash = F.ability(id, 1, level)
+			local id, level, dupes = list[i].id, p.owned[list[i].id].level, p.owned[list[i].id].dupes
+			local splash = F.ability(id, 1, level, dupes)
 			local extra = if splash then splash.Power * splash.Targets else 0
-			for index, ability in F.timed(id, level) do
+			for index, ability in F.timed(id, level, dupes) do
 				if ability.Kind == "Cast" or ability.Kind == "Storm" or ability.Kind == "Prison" then
-					extra += F.fullPower(ability) / F.every(id, index, level) * (ability.Targets or 0)
+					extra += F.fullPower(ability) / F.every(id, index, level, nil, nil, dupes) * (ability.Targets or 0)
 				end
 			end
 			sum += list[i].dps * (1 + CROWD * extra)
@@ -106,6 +122,7 @@ local function play(p, stop)
 		local kills = math.max(1, math.floor((if t > 1800 then 10 else 1) / each)) -- several at a time later on, to run faster
 		t += kills * each
 		p.cash += kills * F.mobCash(best) * F.perk(p, "fortune")
+		p.worth = (p.worth or 0) + kills * F.mobCash(best) * F.perk(p, "fortune") / F.rollPrice(F.tierFor(p.zone), p, "companion") -- in rolls
 		p.xp += kills * F.mobXp(best) * F.perk(p, "wisdom")
 		if math.random() < C.GearDropChance then
 			local piece = F.pick("gear", F.tierFor(p.zone), math.random() * 100)
@@ -127,13 +144,13 @@ local function play(p, stop)
 		while p.level < C.MaxPlayerLevel and p.xp >= F.xpToNext(p.level) do p.xp -= F.xpToNext(p.level); p.level += 1 end
 		local zone, slot = F.zone(p.zone + 1), C.Slots[p.slots + 1]
 		local vac = C.MagnetPet[p.vac + 1]
-		if vac and p.level < vac.Level then vac = nil end
+		if vac and math.max(p.best, p.zone) < vac.Zone then vac = nil end
 		local saving = false
 		-- save up for the cheapest unlock once it is within ten minutes of income, otherwise get stronger
 		local income = F.mobCash(best) * F.perk(p, "fortune") / (F.mobHealth(best) / dps + WALK)
 		local goal, cost
 		if zone then goal, cost = "zone", zone.UnlockCost end
-		if slot and p.level >= slot.Level and (not cost or slot.Cost < cost) then goal, cost = "slots", slot.Cost end
+		if slot and math.max(p.best, p.zone) >= slot.Zone and (not cost or slot.Cost < cost) then goal, cost = "slots", slot.Cost end
 		if vac and (not cost or vac.Cost < cost) then goal, cost = "vac", vac.Cost end
 		-- Levels that cost next to nothing beside the goal are always worth it.
 		for i = 1, math.min(p.slots, #list) do
@@ -163,7 +180,7 @@ local function play(p, stop)
 			local cost = F.trainCost(pick.level)
 			local canTrain = pick.level < C.Training.MaxLevel
 			if rollNext or not canTrain then
-				local price = F.rollPrice(F.tierFor(p.zone), p.zone, "companion")
+				local price = F.rollPrice(F.tierFor(p.zone), p, "companion")
 				if p.cash >= price then
 					p.cash -= price; p.rolls += 1; rollNext = false
 					-- a companion roll buys two gear rolls, so every other turn goes to gear
@@ -237,7 +254,8 @@ for run = 1, 10 do
 	for _, owned in p.owned do top = math.max(top, owned.level) end
 	local earned = F.rebirthCoins(p.zone)
 	p.coins += earned
-	local reached = p.zone
+	local reached, pace = p.zone, p.worth / took * 3600
+	p.worth = 0
 	repeat
 		local best
 		for _, perk in C.Perks do
@@ -248,10 +266,10 @@ for run = 1, 10 do
 	until not best
 	local perks = ""
 	for _, perk in C.Perks do perks ..= perk.Id .. " " .. (p.perks[perk.Id] or 0) .. "  " end
-	print(string.format("%2d %8.1f   zone %-3d coins %-9s Lv. %-4d %s", run, took / 60, reached, F.short(earned), top, perks))
+	print(string.format("%2d %8.1f   zone %-3d coins %-9s Lv. %-4d %6.1f rolls an hour  %s", run, took / 60, reached, F.short(earned), top, pace, perks))
 	p.level, p.xp, p.zone = 1, 0, F.startZone(p)
 	for _, owned in p.owned do owned.level = F.startLevel(p) end
-	p.cash = if p.zone > 1 then F.zone(p.zone).RollPrice * C.Rebirth.StartRolls else 0
+	p.cash = if p.zone > 1 then F.zone(p.zone).RollPrice * C.Rebirth.StartRolls * F.fortunePrice(p) else 0
 end
 print(string.format("ten rebirths take %.1f hours", total / 3600))
 -- And how far one run goes when nobody ever rebirths.

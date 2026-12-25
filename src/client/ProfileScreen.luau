@@ -1,4 +1,4 @@
--- A player's profile: their character with its artifacts, their title, and the heroes they show off with their gear.
+-- A player's profile: their character in its outfit, their title, and the heroes they show off with their gear.
 -- For your own there are two more pages: choosing the heroes, and the achievements that give titles.
 local Players = game:GetService("Players")
 
@@ -43,7 +43,7 @@ local function ownCard(state)
 	end
 	return {
 		id = Players.LocalPlayer.UserId, name = Players.LocalPlayer.DisplayName, level = state.level, rebirths = state.rebirths, best = state.best,
-		dps = Formulas.teamDps(state), title = state.profile.title, heroes = heroes, artifacts = state.artifacts, accessories = state.accessories, achievements = achievements,
+		dps = Formulas.teamDps(state), title = state.profile.title, heroes = heroes, accessories = state.accessories, achievements = achievements,
 	}
 end
 
@@ -135,13 +135,13 @@ local function drawHero(content, hero, actions)
 	end
 	local list = Theme.list(content, UDim2.fromOffset(264, 198), UDim2.fromOffset(456, 208))
 	for order, index in Formulas.abilityOrder(hero.id) do
-		local ability = Formulas.abilities(hero.id)[index]
+		local ability = Formulas.tuned(hero.id, index, hero.dupes)
 		local open = Formulas.ability(hero.id, index, hero.level) ~= nil
-		local detail = Formulas.abilityText(ability, ability.Every and Formulas.every(hero.id, index, hero.level, hero.stats.cooldown, hero.stats.tempo))
+		local detail = Formulas.abilityText(ability, ability.Every and Formulas.every(hero.id, index, hero.level, hero.stats.cooldown, hero.stats.tempo, hero.dupes))
 		local row = frame(if open then Theme.Row else Theme.Night, UDim2.new(), UDim2.new(1, -12, 0, 40), {
 			Theme.corner(10),
 			text(ability.Name, 13, if open then Theme.Text else Theme.Muted, UDim2.fromOffset(12, 4), UDim2.fromOffset(260, 16), { Font = Theme.Bold }),
-			text(if open then "Unlocked" else "Level " .. GameConfig.AbilityLevels[index], 11, if open then Theme.Gold else Theme.Muted, UDim2.new(1, -130, 0, 4), UDim2.fromOffset(118, 16), { Font = Theme.Bold, TextXAlignment = RIGHT }),
+			text(if open then "Unlocked" else "Level " .. Formulas.abilityLevel(hero.id, index), 11, if open then Theme.Gold else Theme.Muted, UDim2.new(1, -130, 0, 4), UDim2.fromOffset(118, 16), { Font = Theme.Bold, TextXAlignment = RIGHT }),
 			Keywords.text(detail, 11, Theme.Muted, UDim2.fromOffset(12, 21), UDim2.new(1, -20, 0, 14), 420),
 		}, { LayoutOrder = order, Parent = list })
 		Keywords.whole(row, ability.Name, Theme.Gold, detail, 11, 410, 14)
@@ -150,31 +150,26 @@ local function drawHero(content, hero, actions)
 end
 
 local function drawCard(content, shown, top, actions)
-	-- Left: the character, and the artifacts it wears.
+	-- Left: the character, and what it wears.
 	frame(Theme.Night, UDim2.fromOffset(0, top), UDim2.fromOffset(224, 406 - top), {
 		Theme.corner(14),
-		Theme.character(shown.id, Formulas.looks(shown), UDim2.new(), UDim2.new(1, 0, 1, -140)),
+		Theme.character(shown.id, Formulas.looks(shown), UDim2.new(), UDim2.new(1, 0, 1, -100)),
 	}, { Parent = content })
-	for index, slot in GameConfig.ArtifactSlots do
-		local id = shown.artifacts.worn[slot.Name]
-		local y = 270 + (index - 1) * 33
-		if not other then
-			-- Pressing a row on your own card goes to where it is changed.
-			local row = Theme.button("›", Theme.Night, UDim2.fromOffset(3, y - 2), UDim2.fromOffset(218, 32), function()
-				actions.openArtifacts(slot.Name)
-			end)
-			row.Name = "Wear" .. slot.Name
-			row.Label.TextXAlignment = RIGHT
-			row.Label.Size = UDim2.new(1, -10, 1, 0)
-			row.Parent = content
-		end
+	for index, slot in GameConfig.AccessorySlots do
+		local id = shown.accessories.worn[slot.Name]
+		local cell = Theme.button("", Theme.Row, UDim2.fromOffset(9 + (index - 1) % 5 * 42, 312 + (index - 1) // 5 * 45), UDim2.fromOffset(39, 42), function()
+			-- On your own card this goes to where it is changed.
+			if not other then
+				actions.openOutfit(slot.Name)
+			end
+		end)
+		cell.Name = "Wear" .. slot.Name
+		cell.Parent = content
 		if id then
-			Theme.artifactPicture(id, UDim2.fromOffset(8, y), UDim2.fromOffset(29, 29)).Parent = content
+			Theme.outfitPicture(id, UDim2.fromOffset(2, 3), UDim2.fromOffset(35, 35)).Parent = cell
 		else
-			text(slot.Icon, 17, Theme.Text, UDim2.fromOffset(8, y), UDim2.fromOffset(29, 29), { TextXAlignment = CENTER, TextTransparency = 0.6, Parent = content })
+			text(slot.Label or slot.Name, if slot.Name == "Weapon" then 9 else 10, Theme.Muted, UDim2.new(), UDim2.fromScale(1, 1), { TextXAlignment = CENTER, Parent = cell })
 		end
-		text(if id then Formulas.getArtifact(id).Name else "No " .. slot.Name:lower(), 12, if id then Theme.rarityColor(Formulas.getArtifact(id).Rarity) else Theme.Muted, UDim2.fromOffset(44, if id then y else y + 7), UDim2.fromOffset(176, 15), { Font = Theme.Bold, Parent = content })
-		text(if id then Formulas.artifactText(id) else "", 10, Theme.Muted, UDim2.fromOffset(44, y + 15), UDim2.fromOffset(176, 13), { Parent = content })
 	end
 
 	-- Right: who it is.
@@ -207,7 +202,7 @@ end
 
 -- Your own heroes, with a button to show each one.
 local function drawHeroes(content, state, actions)
-	text(string.format("Show up to %d heroes. Friends can borrow the ones you show, and no others, also while you are offline.", GameConfig.Showcase), 13, Theme.Muted, UDim2.fromOffset(4, 38), UDim2.fromOffset(710, 20), { Parent = content })
+	text(string.format("Show up to %d heroes. Friends can borrow only these, even while you are offline.", GameConfig.Showcase), 13, Theme.Muted, UDim2.fromOffset(4, 38), UDim2.fromOffset(710, 20), { Parent = content })
 	local list = Theme.list(content, UDim2.fromOffset(0, 62), UDim2.fromOffset(720, 344))
 	local ids, power = {}, {}
 	for id, owned in state.companions do

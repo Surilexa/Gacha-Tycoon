@@ -195,6 +195,22 @@ sign("Frozen", function(list) -- a block of ice
 	line(list, 58, 74, 74, 58, 8, true)
 end)
 
+sign("Frostbloom", function(list) -- a flower of ice
+	for index = 0, 5 do
+		local angle = math.rad(index * 60)
+		bar(list, 50 + math.cos(angle) * 28, 50 + math.sin(angle) * 28, 38, 24, index * 60, 0.5)
+	end
+	dot(list, 50, 50, 30, true)
+	dot(list, 50, 50, 18)
+end)
+
+sign("Frostbound", function(list) -- armour with a crystal of ice through it
+	bar(list, 50, 36, 80, 50, 0, 0.16)
+	bar(list, 50, 60, 54, 54, 45, 0.1)
+	bar(list, 50, 46, 42, 42, 45, 0.04, true)
+	bar(list, 50, 46, 26, 26, 45, 0.04)
+end)
+
 sign("Stasis", function(list) -- an hourglass
 	bar(list, 50, 9, 70, 13, 0, 0.4)
 	bar(list, 50, 91, 70, 13, 0, 0.4)
@@ -305,6 +321,91 @@ sign("Dragon", function(list) -- a dragon's head, looking left
 	dot(list, 14, 46, 4.5, true)
 	curve(list, { 66, 72 }, { 76, 76 }, { 86, 70 }, 3.5, 3.5, 4, true)
 	curve(list, { 62, 86 }, { 74, 90 }, { 88, 84 }, 3.5, 3.5, 4, true)
+end)
+
+sign("Forge", function(list) -- a hammer over an anvil
+	-- Horn, face, waist and foot.
+	curve(list, { 34, 56 }, { 18, 56 }, { 4, 49 }, 15, 4, 6)
+	bar(list, 62, 56, 66, 17, 0, 0.12)
+	bar(list, 58, 70, 30, 16, 0, 0.1)
+	bar(list, 58, 86, 62, 16, 0, 0.2)
+	-- The hammer, held up at an angle.
+	bar(list, 66, 25, 52, 9, 24)
+	bar(list, 38, 17, 20, 34, 24, 0.12, true)
+	bar(list, 38, 17, 17, 31, 24, 0.12)
+	-- Sparks.
+	line(list, 14, 34, 7, 26, 4.5)
+	line(list, 13, 20, 4, 19, 4.5)
+end)
+
+sign("Upgrades", function(list) -- an arrow up out of two steps
+	bar(list, 35, 27, 46, 17, -45, 0.2)
+	bar(list, 65, 27, 46, 17, 45, 0.2)
+	bar(list, 50, 14.5, 20, 20, 45, 0.15)
+	bar(list, 50, 43, 19, 50, 0, 0.15)
+	bar(list, 50, 78, 19, 10, 0, 0.2)
+	bar(list, 50, 92, 19, 9, 0, 0.2)
+end)
+
+sign("Rebirth", function(list) -- two arrows chasing each other around a flame
+	for _, turn in { 0, 180 } do
+		local function spot(degrees, out)
+			local angle = math.rad(degrees + turn)
+			return { 50 + math.sin(angle) * out, 50 - math.cos(angle) * out }
+		end
+		-- Each is an arc that grows thicker towards its head.
+		for step = 0, 8 do
+			local from, to = spot(-58 + step * 14, 38), spot(-58 + (step + 1) * 14, 38)
+			line(list, from[1], from[2], to[1], to[2], 5 + step * 0.75)
+		end
+		local tip, inner, outer = spot(98, 37), spot(66, 22), spot(66, 52)
+		curve(list, tip, spot(80, 31), inner, 6, 7, 3)
+		curve(list, tip, spot(80, 44), outer, 6, 7, 3)
+		curve(list, inner, spot(70, 38), outer, 9, 9, 3)
+		dot(list, spot(77, 37)[1], spot(77, 37)[2], 19)
+	end
+	dot(list, 50, 57, 25)
+	curve(list, { 43, 55 }, { 40, 42 }, { 53, 27 }, 17, 3, 6)
+	curve(list, { 57, 57 }, { 63, 48 }, { 60, 38 }, 11, 3, 4)
+	dot(list, 51, 62, 11, true)
+end)
+
+sign("Group", function(list) -- three friends side by side
+	for _, side in { -1, 1 } do
+		dot(list, 50 + side * 30, 34, 24)
+		bar(list, 50 + side * 30, 68, 34, 40, 0, 0.42)
+		bar(list, 50 + side * 30, 81, 34, 18, 0, 0.12)
+	end
+	-- The one in front stands out against the others.
+	dot(list, 50, 28, 38, true)
+	bar(list, 50, 74, 54, 58, 0, 0.42, true)
+	bar(list, 50, 90, 54, 20, 0, 0, true)
+	dot(list, 50, 28, 30)
+	bar(list, 50, 72, 45, 48, 0, 0.42)
+	bar(list, 50, 88, 45, 18, 0, 0.12)
+end)
+
+sign("Ticket", function(list) -- a ticket with a star, torn off at one end
+	bar(list, 50, 50, 98, 58, -14, 0.14)
+	dot(list, 3, 62, 20, true)
+	dot(list, 97, 38, 20, true)
+	for index = -1, 1 do
+		bar(list, 76 + index * 4, 44 + index * 15, 4, 9, -14, 0.4, true)
+	end
+	for _, tip in { { 41, 30 }, { 59, 48 }, { 41, 74 }, { 23, 56 } } do
+		curve(list, { 41, 52 }, { (41 + tip[1]) / 2, (52 + tip[2]) / 2 }, tip, 15, 2, 4, true)
+	end
+end)
+
+sign("Outfit", function(list) -- a shirt with a pocket
+	line(list, 32, 24, 15, 44, 23)
+	line(list, 68, 24, 85, 44, 23)
+	bar(list, 50, 54, 52, 78, 0, 0.12)
+	dot(list, 50, 12, 28, true)
+	for _, side in { -1, 1 } do
+		line(list, 50 + side * 28, 50, 50 + side * 28, 92, 3.5, true)
+	end
+	bar(list, 62, 48, 13, 14, 0, 0.15, true)
 end)
 
 function Glyphs.shapes(name)

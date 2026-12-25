@@ -158,7 +158,7 @@ function Keywords.text(content, size, color, position, area, room, extra)
 	local high = size + 2
 	local lines = wrap(content, size, font, room)
 	local most = math.max(area.Y.Offset // high, 1)
-	local holder = make("Frame", { Name = "Words", BackgroundTransparency = 1, Position = position, Size = area, ZIndex = 3 })
+	local holder = make("Frame", { Name = "Words", BackgroundTransparency = 1, Position = position, Size = area, ZIndex = 3, Parent = extra and extra.Parent })
 	for index = 1, math.min(#lines, most) do
 		local line = lines[index]
 		if index == most and #lines > most then

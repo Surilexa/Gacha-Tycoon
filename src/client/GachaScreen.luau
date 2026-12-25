@@ -1,5 +1,5 @@
 -- The gacha: tiers to choose from, a spotlight on the best prize, the exact odds beside it, and the roll buttons. The
--- selector banner raises the chance of one companion the player picks.
+-- selector banner raises the chance of one companion the player picks, and the Christmas banner has two of its own.
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.GameConfig)
 local Formulas = require(Shared.Formulas)
+local Guide = require(Shared.Guide)
 local Keywords = require(script.Parent.Keywords)
 local Rig = require(script.Parent.Rig)
 local Reveal = require(script.Parent.Reveal)
@@ -21,6 +22,7 @@ local view = "main" -- or "odds", "tickets" or "inspect"
 local inspected -- the id of the hero being inspected
 local turning -- its model there: { id, rig, view, time }
 local rays, hero, sparkles
+local flakes -- the snow on the Christmas stage: { dot, x, speed, start }
 local player = Players.LocalPlayer
 
 function GachaScreen.reset()
@@ -39,6 +41,9 @@ end
 
 -- The items worth dreaming of, the rarest first. With a tier, only those it can give.
 local function topItems(tier)
+	if GachaScreen.banner == "christmas" then
+		return Formulas.christmasHeroes()
+	end
 	local result, rarities = {}, Formulas.rarities(GachaScreen.banner)
 	for index = #rarities, #rarities - 1, -1 do
 		local rarity = rarities[index]
@@ -122,7 +127,7 @@ local function drawSpotlight(content, state, actions)
 	local star = items[1]
 	local stage = drawStage(content, star, UDim2.fromOffset(0, 88), UDim2.fromOffset(420, 250), Theme.rarityTitle(star.Rarity),
 		if GachaScreen.banner == "gear" then Formulas.gearText(star.Id) .. ", the strongest there is" else power(star.Rarity),
-		Theme.odds(Formulas.odds(tier, GachaScreen.banner)[star.Rarity]), "chance per roll")
+		Theme.odds(Formulas.odds(tier, GachaScreen.banner)[star.Rarity]), "for any " .. star.Rarity)
 	-- Other top prizes on this banner stand beside the main one.
 	local spots = { UDim2.fromOffset(38, 82), UDim2.fromOffset(326, 32), UDim2.fromOffset(326, 112) }
 	for index = 2, math.min(#items, #spots + 1) do
@@ -147,7 +152,7 @@ local function drawTiers(content, state, actions)
 	local width = (720 - (count - 1) * 6) / count
 	for index, tier in GameConfig.Tiers do
 		local open = index <= best
-		local detail = if open then "$" .. Formulas.short(Formulas.rollPrice(index, state.zone, GachaScreen.banner)) else "🔒 Zone " .. tier.Zone
+		local detail = if open then "$" .. Formulas.short(Formulas.rollPrice(index, state, GachaScreen.banner)) else "🔒 Zone " .. tier.Zone
 		local button = Theme.button("", if index == current then Theme.Accent elseif open then Theme.Row else Theme.Night, UDim2.fromOffset((index - 1) * (width + 6), 44), UDim2.fromOffset(width, 36), function()
 			if open then
 				GachaScreen.tier = index
@@ -159,7 +164,7 @@ local function drawTiers(content, state, actions)
 		button.Name = "Tier" .. index
 		text("TIER " .. index, 13, if open then Theme.Text else Theme.Muted, UDim2.fromOffset(10, 0), UDim2.new(0.45, 0, 1, 0), { Font = Theme.Black, Parent = button })
 		text(detail, 12, if open then Theme.Gold else Theme.Muted, UDim2.fromScale(0.42, 0), UDim2.new(0.58, -10, 1, 0), { Font = Theme.Bold, TextXAlignment = Enum.TextXAlignment.Right, Parent = button })
-		if tier.Odds.Ultimate > 0 then
+		if tier.Odds.Ultimate > 0 or GachaScreen.banner == "christmas" then
 			-- A moving edge marks the tiers with Ultimate companions or Mythic equipment in them.
 			local stroke = button:FindFirstChildOfClass("UIStroke")
 			stroke.Color = Color3.new(1, 1, 1)
@@ -208,8 +213,8 @@ local function rollButton(content, title, detail, x, width, golden, onClick)
 	local button = Theme.button("", base, UDim2.fromOffset(x, 346), UDim2.fromOffset(width, 60), onClick)
 	button.Name = title
 	local ink = if golden then Color3.fromRGB(74, 40, 4) else Theme.Text
-	text(title, 18, ink, UDim2.fromOffset(0, 8), UDim2.new(1, 0, 0, 24), { Font = Theme.Black, TextXAlignment = CENTER, Parent = button })
-	text(detail, 13, ink, UDim2.fromOffset(0, 32), UDim2.new(1, 0, 0, 18), { Font = Theme.Bold, TextXAlignment = CENTER, Parent = button })
+	text(title, if width < 200 then 15 else 18, ink, UDim2.fromOffset(0, 8), UDim2.new(1, 0, 0, 24), { Font = Theme.Black, TextXAlignment = CENTER, Parent = button })
+	text(detail, if width < 200 then 12 else 13, ink, UDim2.fromOffset(0, 32), UDim2.new(1, 0, 0, 18), { Font = Theme.Bold, TextXAlignment = CENTER, Parent = button })
 	button.Parent = content
 	return button, base
 end
@@ -225,13 +230,22 @@ end
 
 local function drawButtons(content, state, actions, live)
 	local banner = GachaScreen.banner
+	if banner == "companion" and Guide.freePull(state) then
+		rollButton(content, "FREE TEN PULL", "1 guaranteed Epic, and 9 rolls at the tier 1 odds", 0, 717, true, function()
+			actions.request("rollStarter", nil, function(results)
+				Reveal.play(results)
+			end)
+		end)
+		return
+	end
 	local tier = currentTier(state)
-	local price = Formulas.rollPrice(tier, state.zone, banner)
-	local paid = player:GetAttribute("PaidRollsAllowed") and (sellsTickets() or state.tickets > 0)
+	local price = Formulas.rollPrice(tier, state, banner)
+	local christmas = banner == "christmas"
+	local paid = not christmas and player:GetAttribute("PaidRollsAllowed") and (sellsTickets() or state.tickets > 0)
 	local width = if paid then 234 else 354
 	for index, count in { 1, 10 } do
 		local button, base = rollButton(content, if count == 1 then "ROLL ONCE" else "ROLL 10", "$" .. Formulas.short(price * count), (index - 1) * (width + 9), width, count == 10, function()
-			roll(actions, "roll", { banner = banner, count = count, tier = tier })
+			roll(actions, if christmas then "rollChristmas" else "roll", { banner = banner, count = count, tier = tier })
 		end)
 		live(function(cash)
 			button.BackgroundColor3 = if cash >= price * count then base else base:Lerp(Theme.Off, 0.75)
@@ -299,7 +313,7 @@ local function drawSelector(content, state, actions, live)
 			Theme.corner(18),
 			Theme.shade(0.3),
 			text("Choose your hero", 24, Theme.Gold, UDim2.fromOffset(0, 90), UDim2.new(1, 0, 0, 32), { Font = Theme.Black, TextXAlignment = CENTER }),
-			text("Pick a Legendary or Ultimate hero on the right. Their chance goes up here, and enough rolls without them make the next one certain.", 14, Theme.Text, UDim2.fromOffset(50, 130), UDim2.fromOffset(320, 70), { TextXAlignment = CENTER, TextWrapped = true }),
+			text("Pick a Legendary or Ultimate hero on the right to raise their chance. After enough rolls they are guaranteed.", 14, Theme.Text, UDim2.fromOffset(50, 130), UDim2.fromOffset(320, 70), { TextXAlignment = CENTER, TextWrapped = true }),
 		}, { Name = "Choose", Parent = content })
 		return
 	end
@@ -342,20 +356,26 @@ local function drawSelector(content, state, actions, live)
 			frame(Theme.rarityColor(star.Rarity), UDim2.new(), UDim2.fromScale(math.clamp(count / (pity - 1), 0, 1), 1), { Theme.round() }, { Name = "Fill" }),
 		}, { Name = "Pity" }),
 	}, { Name = "Guarantee", Parent = content })
-	text("Legendary picks cost less", 12, Theme.Gold, UDim2.fromOffset(16, 258), UDim2.fromOffset(190, 20), { Font = Theme.Bold, Parent = side })
+	text(if state.golden > 0 then string.format("You have %s golden %s", Formulas.short(state.golden), if state.golden == 1 then "ticket" else "tickets") else "Bosses drop golden tickets", 12, Theme.Gold, UDim2.fromOffset(16, 258), UDim2.fromOffset(190, 20), { Font = Theme.Bold, Parent = side })
 	Theme.button("Odds", Theme.Off, UDim2.fromOffset(212, 254), UDim2.fromOffset(64, 28), function()
 		view = "odds"
 		actions.redraw(true)
 	end).Parent = side
-	local price = Formulas.rollPrice(tier, state.zone, "selector", state.picked)
-	local width = if state.golden > 0 then 234 else 354
+	local price = Formulas.rollPrice(tier, state, "selector", state.picked)
+	-- One and ten rolls for cash, and next to them the same for golden tickets.
+	local both = forCash and state.golden > 0
+	local width = if both then 173 else 354
 	if state.golden > 0 or not forCash then
-		local rolls = if state.golden >= 10 then 10 else 1
-		local x = if forCash then 2 * (width + 9) else 0
 		local chance = Theme.odds(math.floor(Formulas.selectorChance(star, goldenTier, star.Id, count) * 100 + 0.5) / 100)
-		rollButton(content, if rolls == 10 then "🎟 GOLDEN ROLL 10" else "🎟 GOLDEN ROLL", if state.golden > 0 then string.format("%d golden tickets left, %s at tier %d", state.golden, chance, goldenTier) else "Claim golden tickets under Rewards", x, if forCash then width else 720, true, function()
-			roll(actions, "rollGolden", rolls)
-		end).Name = "GoldenRoll"
+		for index, rolls in { 1, 10 } do
+			local button, base = rollButton(content, if rolls == 1 then "TICKET ROLL" else "TICKET ROLL 10", if state.golden == 0 then "Beat bosses for golden tickets" else string.format("%d %s, %s at T%d", rolls, if rolls == 1 then "ticket" else "tickets", chance, goldenTier), ((if both then 2 else 0) + index - 1) * (width + 9), width, true, function()
+				roll(actions, "rollGolden", rolls)
+			end)
+			button.Name = if rolls == 1 then "GoldenRoll" else "GoldenRoll10"
+			if state.golden < rolls then
+				button.BackgroundColor3 = base:Lerp(Theme.Off, 0.75)
+			end
+		end
 	end
 	for index, rolls in if forCash then { 1, 10 } else {} do
 		local button, base = rollButton(content, if rolls == 1 then "ROLL ONCE" else "ROLL 10", "$" .. Formulas.short(price * rolls), (index - 1) * (width + 9), width, rolls == 10 and state.golden == 0, function()
@@ -365,6 +385,91 @@ local function drawSelector(content, state, actions, live)
 			button.BackgroundColor3 = if cash >= price * rolls then base else base:Lerp(Theme.Off, 0.75)
 		end)
 	end
+end
+
+local MONTHS = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }
+
+-- The Christmas banner: its two heroes in the snow, the guarantee under them, and the odds of each beside them.
+local function drawChristmas(content, state, actions)
+	local rules, tier, heroes = GameConfig.Christmas, currentTier(state), Formulas.christmasHeroes()
+	local rarity = heroes[1].Rarity
+	local stage = frame(Color3.new(1, 1, 1), UDim2.fromOffset(0, 88), UDim2.fromOffset(420, 198), {
+		Theme.corner(18),
+		make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(18, 26, 74), Color3.fromRGB(86, 142, 206)) }),
+		Theme.rarityStroke(rarity, 2.5),
+	}, { Name = "Christmas", ClipsDescendants = true, Parent = content })
+	flakes = {}
+	for index = 1, 22 do
+		local size = 3 + index % 3
+		local dot = frame(Color3.new(1, 1, 1), UDim2.new(), UDim2.fromOffset(size, size), { Theme.round() }, { Name = "Flake", BackgroundTransparency = 0.35, Parent = stage })
+		flakes[index] = { dot = dot, x = index * 0.618 % 1, speed = 0.05 + index % 4 * 0.018, start = index * 0.37 }
+	end
+	text("CHRISTMAS GACHA", 18, Color3.new(1, 1, 1), UDim2.fromOffset(0, 6), UDim2.new(1, 0, 0, 24), { Font = Theme.Black, TextXAlignment = CENTER, ZIndex = 2, Parent = stage })
+	text(if rules.On then "Only here, while it lasts" else string.format("Only here, until %s %d", MONTHS[rules.Until[1]], rules.Until[2]), 12, Color3.fromRGB(214, 234, 255), UDim2.fromOffset(0, 28), UDim2.new(1, 0, 0, 16), { TextXAlignment = CENTER, ZIndex = 2, Parent = stage })
+	for index, companion in heroes do
+		local side = frame(Theme.Night, UDim2.fromOffset(14 + (index - 1) * 200, 50), UDim2.fromOffset(192, 138), {
+			Theme.corner(14),
+			Theme.rarityStroke(rarity, 1.5),
+			Theme.picture(companion.Id, UDim2.fromOffset(8, 8), 86),
+			Theme.rarityText(rarity, text(companion.Name, 17, Theme.Text, UDim2.fromOffset(8, 96), UDim2.fromOffset(120, 22), { Font = Theme.Black })),
+			text(Theme.className(companion), 11, Theme.Text, UDim2.fromOffset(8, 117), UDim2.fromOffset(178, 15)),
+			text(Theme.odds(Formulas.christmasChance(companion, tier, state.christmasPity)), 20, Theme.Gold, UDim2.fromOffset(100, 10), UDim2.fromOffset(84, 26), { Font = Theme.Black, TextXAlignment = Enum.TextXAlignment.Right }),
+			text(if owns(state, companion.Id) then "✓ Owned" else "per roll", 11, if owns(state, companion.Id) then Color3.fromRGB(150, 240, 180) else Theme.Muted, UDim2.fromOffset(100, 35), UDim2.fromOffset(84, 15), { TextXAlignment = Enum.TextXAlignment.Right }),
+		}, { Name = "Hero_" .. companion.Id, BackgroundTransparency = 0.25, ZIndex = 2, Parent = stage })
+		local look = Theme.button("Inspect", Theme.Accent, UDim2.fromOffset(106, 62), UDim2.fromOffset(78, 28), function()
+			inspect(actions, companion.Id)
+		end)
+		look.Name = "Inspect_" .. companion.Id
+		look.Label.TextSize = 12
+		look.Parent = side
+	end
+
+	local count = state.christmasPity
+	local left = rules.Pity - count
+	frame(Theme.Night, UDim2.fromOffset(0, 292), UDim2.fromOffset(420, 46), {
+		Theme.corner(12),
+		text(if left <= 1 then "One of the two is guaranteed on the next roll" else string.format("One of the two is guaranteed within %d rolls", left), 13, Theme.Text, UDim2.fromOffset(14, 5), UDim2.fromOffset(310, 18), { Font = Theme.Bold }),
+		text(count .. " / " .. rules.Pity, 13, Theme.Gold, UDim2.new(1, -94, 0, 5), UDim2.fromOffset(80, 18), { Font = Theme.Black, TextXAlignment = Enum.TextXAlignment.Right }),
+		frame(Theme.Off, UDim2.fromOffset(14, 28), UDim2.new(1, -28, 0, 9), {
+			Theme.round(),
+			frame(Color3.fromRGB(150, 214, 255), UDim2.new(), UDim2.fromScale(math.clamp(count / (rules.Pity - 1), 0, 1), 1), { Theme.round() }, { Name = "Fill" }),
+		}, { Name = "Pity" }),
+	}, { Name = "Guarantee", Parent = content })
+
+	local side = frame(Theme.Row, UDim2.fromOffset(432, 88), UDim2.fromOffset(288, 250), {
+		Theme.corner(18),
+		Theme.shade(0.3),
+		text("TIER " .. tier .. " ODDS PER ROLL", 12, Theme.Muted, UDim2.fromOffset(16, 6), UDim2.fromOffset(256, 16), { Font = Theme.Black }),
+	}, { Name = "ChristmasOdds", Parent = content })
+	-- The two heroes, and everyone else together by rarity.
+	local rows, shared = {}, {}
+	for _, item in Formulas.christmasItems() do
+		local chance = Formulas.christmasChance(item, tier, count)
+		if item.Season then
+			table.insert(rows, { item.Name, item.Rarity, chance, true })
+		else
+			shared[item.Rarity] = (shared[item.Rarity] or 0) + chance
+		end
+	end
+	local rarities = Formulas.rarities("companion")
+	for index = #rarities, 1, -1 do
+		local name = rarities[index]
+		table.insert(rows, { if name == rarity then "Other " .. name .. " heroes" else name, name, shared[name] or 0 })
+	end
+	for index, row in rows do
+		local name, kind, chance, special = table.unpack(row, 1, 4)
+		local color = Theme.rarityColor(kind)
+		frame(color:Lerp(Theme.Night, if special then 0.45 else 0.78), UDim2.fromOffset(12, 24 + (index - 1) * 23), UDim2.fromOffset(264, 21), {
+			Theme.corner(7),
+			Theme.rarityStroke(kind, if special then 1.5 else 1, if special then 0 else 0.6),
+			Theme.rarityText(kind, text(name, 12, color, UDim2.fromOffset(12, 0), UDim2.new(0.68, 0, 1, 0), { Font = Theme.Bold })),
+			text(if chance > 0 or count + 1 >= rules.Pity then Theme.odds(math.floor(chance * 1000 + 0.5) / 1000) else "from tier " .. Formulas.tierWith(kind), if chance > 0 then 13 else 11, if chance > 0 then Theme.Text else Theme.Muted, UDim2.fromScale(0.5, 0), UDim2.new(0.5, -12, 1, 0), { Font = Theme.Black, TextXAlignment = Enum.TextXAlignment.Right }),
+		}, { Name = "Row" .. index, Parent = side })
+	end
+	Theme.button("See every hero and their odds", Theme.Off, UDim2.fromOffset(12, 212), UDim2.fromOffset(264, 30), function()
+		view = "odds"
+		actions.redraw(true)
+	end).Parent = side
 end
 
 local function backButton(content, actions)
@@ -383,16 +488,23 @@ local function drawFullOdds(content, state, actions)
 		heading = string.format("Odds on your next roll at tier %d. From roll %d without %s their chance goes up every time, and roll %d is certain.",
 			tier, Formulas.riseFrom(picked.Rarity) + 1, picked.Name, GameConfig.Selector.Pity[picked.Rarity])
 	end
+	local christmas = GachaScreen.banner == "christmas"
+	if christmas then
+		heading = string.format("Odds on your next roll at tier %d. After %d rolls without one of the two Christmas heroes, the next one is certain to be one of them.", tier, GameConfig.Christmas.Pity - 1)
+	end
 	text(heading, 13, Theme.Muted, UDim2.fromOffset(126, 0), UDim2.fromOffset(590, 36), { TextWrapped = true }).Parent = content
 	local list = Theme.list(content, UDim2.fromOffset(0, 46), UDim2.fromOffset(720, 364))
 	local rows = {}
-	for index, item in bannerItems() do
-		local chance = if picked then Formulas.selectorChance(item, tier, picked.Id, state.pity[picked.Rarity]) else Formulas.chance(if GachaScreen.banner == "gear" then "gear" else "companion", item, tier)
+	for index, item in if christmas then Formulas.christmasItems() else bannerItems() do
+		local chance = if christmas then Formulas.christmasChance(item, tier, state.christmasPity) elseif picked then Formulas.selectorChance(item, tier, picked.Id, state.pity[picked.Rarity]) else Formulas.chance(if GachaScreen.banner == "gear" then "gear" else "companion", item, tier)
 		if chance > 0 then
 			table.insert(rows, { item = item, chance = chance, index = index })
 		end
 	end
 	table.sort(rows, function(a, b)
+		if (a.item.Season ~= nil) ~= (b.item.Season ~= nil) then
+			return a.item.Season ~= nil -- the ones this banner is about
+		end
 		return if a.chance == b.chance then a.index < b.index else a.chance < b.chance
 	end)
 	for order, entry in rows do
@@ -468,16 +580,16 @@ local function drawUpClose(content, state, id, ids, onTurn)
 			Theme.stroke(color, 1.5, 0.3),
 			Theme.portrait(kin, UDim2.fromOffset(6, 5), UDim2.fromOffset(40, 40)),
 			text("Awakened form of " .. Formulas.getCompanion(kin).Name, 14, Theme.Text, UDim2.fromOffset(56, 6), UDim2.new(1, -66, 0, 18), { Font = Theme.Bold }),
-			text("The same spirit, before and after. Two separate heroes to collect.", 12, Theme.Muted, UDim2.fromOffset(56, 25), UDim2.new(1, -66, 0, 16)),
+			text("Two separate heroes to collect.", 12, Theme.Muted, UDim2.fromOffset(56, 25), UDim2.new(1, -66, 0, 16)),
 		}, { Name = "Awakening", LayoutOrder = 0, Parent = list })
 	end
 	for order, index in Formulas.abilityOrder(id) do
-		local ability = Formulas.abilities(id)[index]
+		local ability = Formulas.tuned(id, index, owned and owned.dupes)
 		local open = owned ~= nil and Formulas.ability(id, index, owned.level) ~= nil
 		local row = frame(Theme.Row, UDim2.new(), UDim2.new(1, -12, 0, 54), {
 			Theme.corner(10),
 			text(ability.Name, 14, if ability.Kind == "Ultimate" then Theme.Gold else Theme.Text, UDim2.fromOffset(12, 5), UDim2.new(1, -110, 0, 18), { Font = Theme.Bold }),
-			text((if ability.Kind == "Ultimate" then "Ultimate, " else "") .. (if open then "unlocked" else "level " .. GameConfig.AbilityLevels[index]), 12, if open then Color3.fromRGB(150, 240, 180) else Theme.Muted, UDim2.new(1, -132, 0, 5), UDim2.fromOffset(120, 18), { Font = Theme.Bold, TextXAlignment = Enum.TextXAlignment.Right }),
+			text((if ability.Kind == "Ultimate" then "Ultimate, " else "") .. (if open then "unlocked" else "level " .. Formulas.abilityLevel(id, index)), 12, if open then Color3.fromRGB(150, 240, 180) else Theme.Muted, UDim2.new(1, -132, 0, 5), UDim2.fromOffset(120, 18), { Font = Theme.Bold, TextXAlignment = Enum.TextXAlignment.Right }),
 			Keywords.text(Formulas.abilityText(ability), 12, Theme.Muted, UDim2.fromOffset(12, 23), UDim2.new(1, -24, 0, 28), 372, { TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top }),
 		}, { Name = "Ability" .. index, LayoutOrder = order, Parent = list })
 		Keywords.whole(row, ability.Name, color, Formulas.abilityText(ability), 12, 366, 28)
@@ -520,6 +632,10 @@ local function drawInspect(content, state, actions)
 	local list = drawUpClose(content, state, inspected, ids, function(id)
 		inspect(actions, id)
 	end)
+	if companion.Season then
+		text("Only comes from the " .. companion.Season .. " gacha", 14, Theme.Gold, UDim2.fromOffset(306, 362), UDim2.fromOffset(414, 48), { Name = "OnlyThere", Font = Theme.Bold, TextXAlignment = CENTER, Parent = content })
+		return list
+	end
 	local open, aimed = Formulas.canPick(companion.Id, best) or Formulas.canPickGolden(companion.Id, state.golden), state.picked == companion.Id
 	Theme.button(if aimed then "You are aiming for this hero" elseif open then "Aim for this hero" else "🔒 Can be picked from tier " .. Formulas.tierWith(companion.Rarity), if open and not aimed then Theme.Good else Theme.Off, UDim2.fromOffset(306, 362), UDim2.fromOffset(414, 48), function()
 		if open and not aimed then
@@ -572,7 +688,11 @@ local function drawTickets(content, state, actions)
 end
 
 function GachaScreen.draw(content, state, actions, live)
-	rays, hero, sparkles = nil, nil, nil
+	rays, hero, sparkles, flakes = nil, nil, nil, nil
+	local christmas = Formulas.isChristmas(os.time())
+	if GachaScreen.banner == "christmas" and not christmas then
+		view, GachaScreen.banner = "main", "companion"
+	end
 	if view == "inspect" and inspected then
 		return drawInspect(content, state, actions)
 	elseif view == "odds" then
@@ -580,12 +700,21 @@ function GachaScreen.draw(content, state, actions, live)
 	elseif view == "tickets" then
 		return drawTickets(content, state, actions)
 	end
-	for index, tab in { { "companion", "Heroes" }, { "selector", "Pick a hero" }, { "gear", "Equipment" } } do
-		local button = Theme.button(tab[2], if GachaScreen.banner == tab[1] then Theme.Accent else Theme.Off, UDim2.fromOffset((index - 1) * 146, 0), UDim2.fromOffset(140, 36), function()
+	local tabs = { { "companion", "Heroes" }, { "selector", "Pick a hero" }, { "gear", "Equipment" } }
+	if christmas then
+		table.insert(tabs, { "christmas", "Christmas" })
+	end
+	local width = if christmas then 112 else 146
+	for index, tab in tabs do
+		local base = if tab[1] == "christmas" then Color3.fromRGB(196, 44, 56) else Theme.Off
+		local button = Theme.button(tab[2], if GachaScreen.banner == tab[1] then Theme.Accent else base, UDim2.fromOffset((index - 1) * width, 0), UDim2.fromOffset(width - 6, 36), function()
 			GachaScreen.banner = tab[1]
 			actions.redraw(true)
 		end)
 		button.Name = "Tab_" .. tab[1]
+		if christmas then
+			button.Label.TextSize = 14
+		end
 		button.Parent = content
 	end
 	local found, items = 0, topItems()
@@ -598,8 +727,12 @@ function GachaScreen.draw(content, state, actions, live)
 		return nil
 	end
 	drawTiers(content, state, actions)
-	drawSpotlight(content, state, actions)
-	drawOdds(content, state, actions)
+	if GachaScreen.banner == "christmas" then
+		drawChristmas(content, state, actions)
+	else
+		drawSpotlight(content, state, actions)
+		drawOdds(content, state, actions)
+	end
 	drawButtons(content, state, actions, live)
 	return nil
 end
@@ -612,6 +745,12 @@ function GachaScreen.start()
 			local swing = (turning.time % 4.5 - 3.1) / 1.4
 			turning.rig:play(if swing > 0 then "Attack" else "Idle")
 			turning.rig:step(delta, CFrame.Angles(0, math.rad(20) + turning.time * 0.6, 0), if swing > 0 then swing else nil)
+		end
+		if flakes and flakes[1].dot.Parent then
+			for _, flake in flakes do
+				local fallen = (os.clock() * flake.speed + flake.start) % 1
+				flake.dot.Position = UDim2.fromScale(flake.x + 0.02 * math.sin(fallen * 12 + flake.start), fallen)
+			end
 		end
 		if not rays or not rays.Parent then
 			return

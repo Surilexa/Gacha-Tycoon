@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
+local Guide = require(game:GetService("ReplicatedStorage").Shared.Guide)
 
 local LOCK_TIMEOUT = 300
 local SERVER_ID = HttpService:GenerateGUID(false)
@@ -12,12 +13,17 @@ local SERVER_ID = HttpService:GenerateGUID(false)
 local Profiles = {}
 local profiles = {}
 local releasing = 0
+local random = Random.new()
 
 local storeOk, store = pcall(function()
 	return DataStoreService:GetDataStore("PlayerData_v1")
 end)
 
 function Profiles.newData()
+	local starters = {}
+	for _, id in GameConfig.StarterCompanions do
+		starters[id] = { level = 1, dupes = 0 }
+	end
 	return {
 		cash = GameConfig.StartingCash,
 		level = 1,
@@ -26,12 +32,17 @@ function Profiles.newData()
 		best = 1, -- the furthest zone ever, which opens gacha tiers
 		slots = 1,
 		magnet = 0,
+		upgrades = {}, -- [upgrade id] = level
+		pets = {}, -- [shop item id] = true, the ones bought with game money
 		tickets = 0,
 		dust = 0,
+		boughtDust = 0, -- bought with Robux, only for outfit pieces
 		essence = 0, -- from summoning, for evolving companions
+		guide = 1, -- the number of the first step (Guide.Steps) they are at
+		starterPull = false, -- whether the free ten pull has been used
 		usedTickets = false, -- true once paid rolls may have fed this player's items
-		companions = { [GameConfig.StarterCompanion] = { level = 1, dupes = 0 } },
-		equipped = { GameConfig.StarterCompanion },
+		companions = starters,
+		equipped = { GameConfig.StarterCompanions[random:NextInteger(1, #GameConfig.StarterCompanions)] },
 		gear = {}, -- [gear id] = copies owned, worn or not
 		gearFound = {}, -- [gear id] = copies ever found, for its stars
 		here = 1, -- the zone to come back to
@@ -40,47 +51,68 @@ function Profiles.newData()
 		perks = {}, -- [perk id] = level
 		picked = "", -- the companion chosen on the selector banner
 		pity = { Legendary = 0, Ultimate = 0 }, -- selector rolls since the last picked companion of that rarity
+		christmasPity = 0, -- Christmas rolls since the last hero who only comes there
 		helper = false, -- a hero borrowed from a friend: { id, level, dupes, gear, gearStars, name of the friend }
-		artifacts = { owned = {}, worn = {}, look = {}, show = true }, -- owned is { [id] = true }, the others { [slot] = id }
-		accessories = { owned = {}, worn = {} }, -- owned is { [id] = true } and worn { [slot] = id }
+		accessories = { owned = {}, worn = {} }, -- the outfit: owned is { [id] = true } and worn { [slot] = id }
 		aura = 0,
 		profile = { heroes = {}, title = "" }, -- what others see: heroes to show, which friends can also borrow, and an achievement id
 		achievements = {}, -- [achievement id] = true
 		stats = {
-			kills = 0, bosses = 0, rolls = 0, borrowed = 0, combined = 0, upgraded = 0, gearRolls = 0, group = 1, returned = 0, chests = 0,
+			minutes = 0, kills = 0, bosses = 0, rolls = 0, borrowed = 0, combined = 0, upgraded = 0, gearRolls = 0, group = 1, returned = 0, chests = 0,
 			menus = {}, -- [menu name] = true once it has been opened
 			did = {}, -- [action name] = how often, for the ones in Achievements.Counted
 		}, -- counted for achievements
 		passes = {}, -- [shop item id] = true, looked up again on every visit
 		party = {}, -- [stat] = what the pets of the group add, set while they play together
 		shop = { pets = {}, trail = "" }, -- what is shown of the things bought
-		golden = 0, -- golden tickets, from login rewards
+		beaten = {}, -- [tostring(zone)] = true once its boss fell to this player, also in an earlier run
+		golden = 0, -- golden tickets, from login rewards and bosses
 		login = { claimed = 0, last = 0 }, -- how many login rewards were claimed, and the day number of the last one
-		settings = { autoUltimate = true, hold = false }, -- hold keeps the team from picking fights
+		settings = { autoUltimate = true, hold = false, speed = 1, speedPicked = false }, -- hold keeps the team from picking fights, speed is from GameConfig.Speed
+		season = { id = 0, points = 0, free = 0, pass = 0, bought = false, day = 0, base = {}, done = {} }, -- the season pass, see Formulas
 		receipts = {},
 	}
 end
 
 local function fillMissing(data)
+	-- Saves from before the first steps: whoever has come further than the first zone knows the game.
+	if not data.guide and ((data.best or data.zone or 1) > 1 or (data.rebirths or 0) > 0) then
+		data.guide = Guide.Over
+	end
+	-- Saves from before the game speed: that step came in between.
+	if data.guide and data.guide >= Guide.SpeedStep and (data.settings or {}).speed == nil and data.guide < Guide.Over then
+		data.guide += 1
+	end
+	-- The free ten pull is for those who start with it.
+	if data.starterPull == nil then
+		data.starterPull = (data.guide or 1) > 1
+	end
 	for key, value in Profiles.newData() do
 		if data[key] == nil then
 			data[key] = value
 		end
 	end
 	-- Newer counters and choices are missing from older saves.
-	for _, name in { "stats", "shop", "login" } do
+	for _, name in { "stats", "shop", "login", "settings", "season" } do
 		for key, value in Profiles.newData()[name] do
 			if data[name][key] == nil then
 				data[name][key] = value
 			end
 		end
 	end
+	if data.artifacts then -- there used to be artifacts: each one found turns into dust
+		for id in data.artifacts.owned do
+			data.dust += (GameConfig.Dust.Recycle[id:match("%a+$")] or 0) * 4
+		end
+		data.artifacts = nil
+		data.achievements.artifacts1, data.achievements.artifactsAll = nil, nil
+	end
 	if data.shop.pet then -- there used to be room for one pet
 		data.shop.pets = if data.shop.pet ~= "" then { data.shop.pet } else data.shop.pets
 		data.shop.pet = nil
 	end
-	data.passes, data.party = {}, {}
-	data.magnet = math.min(data.magnet, #GameConfig.MagnetPet) -- it used to have more levels
+	data.passes, data.party = table.clone(data.pets), {}
+	data.magnet = math.min(data.magnet, #GameConfig.MagnetPet)
 	data.aura = 0 -- blessings from the rest of the group, set while they play together
 	data.best = math.max(data.best, data.zone)
 	-- A team member that no longer exists would stop every fight.

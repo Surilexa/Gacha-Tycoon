@@ -5,11 +5,13 @@ local Players = game:GetService("Players")
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 local Formulas = require(game:GetService("ReplicatedStorage").Shared.Formulas)
 local Achievements = require(game:GetService("ReplicatedStorage").Shared.Achievements)
+local Guide = require(game:GetService("ReplicatedStorage").Shared.Guide)
 local Arenas = require(script.Parent.Arenas)
 local Battle = require(script.Parent.Battle)
 local Drops = require(script.Parent.Drops)
 local Friends = require(script.Parent.Friends)
 local Groups = require(script.Parent.Groups)
+local Seasons = require(script.Parent.Seasons)
 local Shop = require(script.Parent.Shop)
 
 local Actions = {}
@@ -83,10 +85,56 @@ function Actions.roll(player, profile, argument)
 	if not GameConfig.Tiers[tier] or tier > Formulas.tierFor(data.best) then
 		return false, "That tier is still locked."
 	end
-	if not spend(profile, Formulas.rollPrice(tier, data.zone, banner) * count) then
+	if not spend(profile, Formulas.rollPrice(tier, data, banner) * count) then
 		return false, "Not enough cash."
 	end
 	return rollMany(player, data, banner, count, tier)
+end
+
+-- The free ten pull of a new player: nine rolls at the odds of tier 1, and one Epic companion for sure.
+function Actions.rollStarter(player, profile)
+	local data = profile.data
+	if not Guide.freePull(data) then
+		return false, "You have no free pull."
+	end
+	data.starterPull = true
+	local _, results = rollMany(player, data, "companion", 9, 1)
+	local epics = {}
+	for _, companion in GameConfig.Companions do
+		if companion.Rarity == "Epic" then
+			table.insert(epics, companion.Id)
+		end
+	end
+	data.stats.rolls += 1
+	table.insert(results, give(data, "companion", epics[Random.new():NextInteger(1, #epics)], true))
+	return true, results
+end
+
+-- Rolls the Christmas banner. argument is { count = 1 or 10, tier = a gacha tier the player has opened }
+function Actions.rollChristmas(player, profile, argument)
+	if not Formulas.isChristmas(os.time()) then
+		return false, "The Christmas gacha is over for this year."
+	end
+	if type(argument) ~= "table" or (argument.count ~= 1 and argument.count ~= 10) then
+		return false, "Pick 1 or 10 rolls."
+	end
+	local data, tier, count = profile.data, argument.tier, argument.count
+	if not GameConfig.Tiers[tier] or tier > Formulas.tierFor(data.best) then
+		return false, "That tier is still locked."
+	end
+	if not spend(profile, Formulas.rollPrice(tier, data, "christmas") * count) then
+		return false, "Not enough cash."
+	end
+	data.stats.rolls += count
+	local random = Random.new()
+	local results = {}
+	for _ = 1, count do
+		local id = Formulas.pickChristmas(tier, random:NextNumber() * 100, data.christmasPity)
+		data.christmasPity = if Formulas.getCompanion(id).Season then 0 else data.christmasPity + 1
+		table.insert(results, give(data, "companion", id, true))
+		announce(player, id)
+	end
+	return true, results
 end
 
 -- Chooses who the selector banner is for. The pity counts stay as they are.
@@ -147,7 +195,7 @@ function Actions.rollSelector(player, profile, argument)
 		return false, "Only golden tickets can roll for this hero before Zone " .. GameConfig.Tiers[Formulas.tierWith("Ultimate")].Zone .. "."
 	end
 	local tier = Formulas.selectorTier(data, argument.tier)
-	if not spend(profile, Formulas.rollPrice(tier, data.zone, "selector", data.picked) * count) then
+	if not spend(profile, Formulas.rollPrice(tier, data, "selector", data.picked) * count) then
 		return false, "Not enough cash."
 	end
 	return rollPicked(player, data, tier, count)
@@ -328,6 +376,9 @@ function Actions.buyWithDust(_, profile, argument)
 	if not item then
 		return false, "Unknown item."
 	end
+	if item.Season then
+		return false, item.Name .. " only comes from the " .. item.Season .. " gacha."
+	end
 	local price = GameConfig.Dust.Price[item.Rarity]
 	if Formulas.tierWith(item.Rarity) > Formulas.tierFor(profile.data.best) then
 		return false, item.Rarity .. (if banner == "gear" then " gear opens" else " heroes open") .. " with tier " .. Formulas.tierWith(item.Rarity) .. "."
@@ -470,6 +521,24 @@ function Actions.returnHero(_, profile)
 	return true
 end
 
+-- Adds levels to a companion. Returns the names of the abilities and bonuses unlocked on the way.
+local function raise(id, owned, count)
+	local before = owned.level
+	owned.level += count
+	local learned = {}
+	for _, index in Formulas.abilityOrder(id) do
+		local level = Formulas.abilityLevel(id, index)
+		if before < level and owned.level >= level then
+			table.insert(learned, Formulas.abilities(id)[index].Name)
+		end
+	end
+	local bonus = Formulas.milestones(id, owned.level).kinds
+	if owned.level // GameConfig.Milestones.Every > before // GameConfig.Milestones.Every then
+		table.insert(learned, Formulas.milestoneText(bonus[#bonus]))
+	end
+	return learned
+end
+
 -- argument is { id = companion id, levels = one of GameConfig.LevelSteps }. Buys as many of those levels as the
 -- player can pay for. Returns the names of the abilities unlocked on the way, if any.
 function Actions.train(_, profile, argument)
@@ -488,20 +557,28 @@ function Actions.train(_, profile, argument)
 	if count == 0 or not spend(profile, cost) then
 		return false, "Not enough cash."
 	end
-	local before = owned.level
-	owned.level += count
+	local learned = raise(argument.id, owned, count)
+	return true, if #learned > 0 then table.concat(learned, " and ") else nil
+end
+
+-- Spreads levels evenly over the player's own heroes in the team, the lowest first. levels is one of GameConfig.LevelSteps, for
+-- each hero. Returns { count = levels bought, learned = a list of what they unlocked }.
+function Actions.trainTeam(_, profile, levels)
+	local data = profile.data
+	if not table.find(GameConfig.LevelSteps, levels) then
+		return false, "Pick how many levels first."
+	end
+	local gains, count, cost = Formulas.affordTeam(data, levels, if profile.infiniteCash then math.huge else data.cash)
+	if count == 0 or not spend(profile, cost) then
+		return false, "Not enough cash."
+	end
 	local learned = {}
-	for _, index in Formulas.abilityOrder(argument.id) do
-		local level = GameConfig.AbilityLevels[index]
-		if before < level and owned.level >= level then
-			table.insert(learned, Formulas.abilities(argument.id)[index].Name)
+	for id, gained in gains do
+		for _, name in raise(id, data.companions[id], gained) do
+			table.insert(learned, name)
 		end
 	end
-	local bonus = Formulas.milestones(argument.id, owned.level).kinds
-	if owned.level // GameConfig.Milestones.Every > before // GameConfig.Milestones.Every then
-		table.insert(learned, Formulas.milestoneText(bonus[#bonus]))
-	end
-	return true, if #learned > 0 then table.concat(learned, " and ") else nil
+	return true, { count = count, learned = learned }
 end
 
 -- Raises a companion with every star by one rarity, for essence. Returns its new rarity.
@@ -526,48 +603,7 @@ function Actions.evolve(_, profile, id)
 	return true, rarity
 end
 
--- Artifacts ---------------------------------------------------------------------------------------------
-
-local function artifactFrom(data, id)
-	local artifact = type(id) == "string" and Formulas.getArtifact(id)
-	return if artifact and data.artifacts.owned[id] then artifact else nil
-end
-
--- Puts an artifact on, or takes it off if it is already worn.
-function Actions.wearArtifact(_, profile, id)
-	local artifact = artifactFrom(profile.data, id)
-	if not artifact then
-		return false, "You have not found that yet."
-	end
-	local worn = profile.data.artifacts.worn
-	worn[artifact.Slot] = if worn[artifact.Slot] ~= id then id else nil
-	return true
-end
-
--- Chooses what a slot looks like without changing what it does. argument is { slot, id = an artifact found, "None" to show
--- nothing there, or nil to show the one that is worn }.
-function Actions.artifactLook(_, profile, argument)
-	if type(argument) ~= "table" or type(argument.slot) ~= "string" or not Formulas.getArtifactSlot(argument.slot) then
-		return false, "Pick a slot first."
-	end
-	if argument.id ~= nil and argument.id ~= "None" then
-		local artifact = artifactFrom(profile.data, argument.id)
-		if not artifact or artifact.Slot ~= argument.slot then
-			return false, "You have not found that yet."
-		end
-	end
-	profile.data.artifacts.look[argument.slot] = argument.id
-	return true
-end
-
--- An accessory that was just put on has to show, so an artifact's look in its place is turned off.
-local function uncover(data, accessory)
-	for _, slot in GameConfig.AccessorySlots do
-		if slot.Name == accessory.Slot and slot.Replaces then
-			data.artifacts.look[slot.Replaces] = nil
-		end
-	end
-end
+-- Outfit ------------------------------------------------------------------------------------------------
 
 -- Puts an accessory on, or takes it off if it is already worn.
 function Actions.wearAccessory(_, profile, id)
@@ -576,9 +612,17 @@ function Actions.wearAccessory(_, profile, id)
 		return false, "You do not have that yet."
 	end
 	mine.worn[accessory.Slot] = if mine.worn[accessory.Slot] ~= id then id else nil
-	if mine.worn[accessory.Slot] then
-		uncover(profile.data, accessory)
+	return true
+end
+
+-- Takes dust for outfit pieces. Bought dust goes first: found dust can buy heroes and gear too.
+local function payForOutfit(data, price)
+	if Formulas.outfitDust(data) < price then
+		return false, string.format("That costs %s dust.", Formulas.short(price))
 	end
+	local bought = math.min(data.boughtDust, price)
+	data.boughtDust -= bought
+	data.dust -= price - bought
 	return true
 end
 
@@ -587,21 +631,52 @@ function Actions.buyAccessory(_, profile, id)
 	if not accessory or data.accessories.owned[id] then
 		return false, "You already have that."
 	end
-	local price = Formulas.accessoryPrice(id)
-	if data.dust < price then
-		return false, string.format("That costs %s dust.", Formulas.short(price))
+	if accessory.Season then
+		return false, "That comes from the season pass."
 	end
-	data.dust -= price
+	local paid, problem = payForOutfit(data, Formulas.accessoryPrice(id))
+	if not paid then
+		return false, problem
+	end
 	data.accessories.owned[id] = true
 	data.accessories.worn[accessory.Slot] = id -- straight on
-	uncover(data, accessory)
 	return true
 end
 
--- Turns every artifact's look on or off. What they do stays.
-function Actions.showArtifacts(_, profile)
-	profile.data.artifacts.show = not profile.data.artifacts.show
+-- Puts on every piece of a set the player has.
+function Actions.wearSet(_, profile, id)
+	local mine = profile.data.accessories
+	local set, pieces = nil, nil
+	if type(id) == "string" then
+		set, pieces = Formulas.getSet(id)
+	end
+	if not set then
+		return false, "Unknown set."
+	end
+	for _, piece in pieces do
+		if mine.owned[piece.Id] then
+			mine.worn[piece.Slot] = piece.Id
+		end
+	end
 	return true
+end
+
+-- Buys the pieces of a set that are missing, all at once.
+function Actions.buySet(player, profile, id)
+	local data = profile.data
+	if type(id) ~= "string" or not Formulas.getSet(id) then
+		return false, "Unknown set."
+	end
+	local price = Formulas.setPrice(data, id)
+	if price == 0 then
+		return false, "You already have that."
+	end
+	local paid, problem = payForOutfit(data, price)
+	if not paid then
+		return false, problem
+	end
+	Shop.giveSet(data, id)
+	return Actions.wearSet(player, profile, id)
 end
 
 function Actions.buySlot(_, profile)
@@ -610,8 +685,8 @@ function Actions.buySlot(_, profile)
 	if not slot then
 		return false, "You have every slot."
 	end
-	if data.level < slot.Level then
-		return false, "Reach level " .. slot.Level .. " first."
+	if not Formulas.reachedZone(data, slot) then
+		return false, "Reach Zone " .. slot.Zone .. " first."
 	end
 	if not spend(profile, slot.Cost) then
 		return false, "Not enough cash."
@@ -626,13 +701,55 @@ function Actions.buyMagnet(_, profile)
 	if not magnet then
 		return false, "Already at the top level."
 	end
-	if data.level < magnet.Level then
-		return false, "Reach level " .. magnet.Level .. " first."
+	if not Formulas.reachedZone(data, magnet) then
+		return false, "Reach Zone " .. magnet.Zone .. " first."
 	end
 	if not spend(profile, magnet.Cost) then
 		return false, "Not enough cash."
 	end
 	data.magnet += 1
+	return true
+end
+
+-- Buys the next level of something in GameConfig.Upgrades.
+function Actions.buyUpgrade(_, profile, id)
+	local data = profile.data
+	local upgrade = type(id) == "string" and Formulas.getUpgrade(id)
+	if not upgrade then
+		return false, "Unknown upgrade."
+	end
+	local level = (data.upgrades[id] or 0) + 1
+	local step = upgrade.Levels[level]
+	if not step then
+		return false, "Already at the top level."
+	end
+	if not Formulas.reachedZone(data, step) then
+		return false, "Reach Zone " .. step.Zone .. " first."
+	end
+	if not spend(profile, step.Cost) then
+		return false, "Not enough cash."
+	end
+	data.upgrades[id] = level
+	return true
+end
+
+-- Buys one of the pets that cost game money.
+function Actions.buyPet(_, profile, id)
+	local data = profile.data
+	local item = type(id) == "string" and Formulas.getShopItem(id)
+	if not item or not item.Cash then
+		return false, "That pet is not sold for cash."
+	end
+	if data.passes[id] then
+		return false, "You already have it."
+	end
+	if not Formulas.reachedZone(data, item) then
+		return false, "Reach Zone " .. item.Zone .. " first."
+	end
+	if not spend(profile, item.Cash) then
+		return false, "Not enough cash."
+	end
+	Shop.give(data, item)
 	return true
 end
 
@@ -718,19 +835,25 @@ function Actions.title(_, profile, id)
 	return true
 end
 
--- Notes that a menu has been opened, for the achievements.
+-- Notes that a menu has been opened, for the achievements and for the tips that greet a first visit.
 function Actions.visit(_, profile, menu)
-	if table.find(Achievements.Menus, menu) then
+	if type(menu) == "string" and (table.find(Achievements.Menus, menu) or Guide.Tips[menu]) then
 		profile.data.stats.menus[menu] = true
 		return true
 	end
 	return false, "Unknown menu."
 end
 
+-- Ends the first steps for players who know their way. The rewards of the steps that are left are not given.
+function Actions.skipGuide(_, profile)
+	profile.data.guide = Guide.Over
+	return true
+end
+
 -- Login rewards -----------------------------------------------------------------------------------------
 
 -- Claims today's reward. id is the hero picked on a day with a choice. Returns { day, kind, result = a won item like those of
--- a roll, dust = for an artifact found before }.
+-- a roll, dust = for an outfit piece they already had }.
 function Actions.claimLogin(player, profile, id)
 	local data = profile.data
 	local today = Formulas.today()
@@ -747,21 +870,21 @@ function Actions.claimLogin(player, profile, id)
 	elseif reward.Kind == "Hero" then
 		local choices = {}
 		for _, companion in GameConfig.Companions do
-			if companion.Rarity == reward.Rarity then
+			if companion.Rarity == reward.Rarity and not companion.Season then
 				table.insert(choices, companion.Id)
 			end
 		end
 		answer.result = give(data, "companion", choices[Random.new():NextInteger(1, #choices)], true)
 	elseif reward.Kind == "Gear" then
 		answer.result = give(data, "gear", reward.Id)
-	elseif reward.Kind == "Artifact" then
-		local mine, artifact = data.artifacts, Formulas.getArtifact(reward.Id)
+	elseif reward.Kind == "Outfit" then
+		local mine, slot = data.accessories, Formulas.getAccessory(reward.Id).Slot
 		if mine.owned[reward.Id] then
-			answer.dust = GameConfig.Dust.Recycle[artifact.Rarity] * GameConfig.ArtifactDrops.RepeatDust
+			answer.dust = math.floor(Formulas.accessoryPrice(reward.Id) * GameConfig.Chests.RepeatDust)
 			data.dust += answer.dust
 		else
 			mine.owned[reward.Id] = true
-			mine.worn[artifact.Slot] = mine.worn[artifact.Slot] or reward.Id
+			mine.worn[slot] = mine.worn[slot] or reward.Id
 		end
 	else
 		local pocket = if reward.Kind == "Tickets" then "golden" elseif reward.Kind == "Dust" then "dust" else "essence"
@@ -773,6 +896,18 @@ function Actions.claimLogin(player, profile, id)
 		announce(player, answer.result.id)
 	end
 	return true, answer
+end
+
+-- Season pass --------------------------------------------------------------------------------------------
+
+-- Collects every reward that waits. Returns them as a list of { tier, row, reward, dust = for a piece they already had }.
+function Actions.claimSeason(_, profile)
+	Seasons.renew(profile.data)
+	local given = Seasons.collect(profile.data)
+	if #given == 0 then
+		return false, "Nothing to collect yet."
+	end
+	return true, given
 end
 
 -- Rebirth -----------------------------------------------------------------------------------------------
@@ -790,7 +925,7 @@ function Actions.rebirth(player, profile)
 	data.zone = Formulas.startZone(data)
 	data.best = math.max(data.best, data.zone)
 	-- A head start comes with enough for a few rolls and levels there.
-	data.cash = if data.zone > 1 then Formulas.zone(data.zone).RollPrice * GameConfig.Rebirth.StartRolls else GameConfig.StartingCash
+	data.cash = if data.zone > 1 then math.floor(Formulas.zone(data.zone).RollPrice * GameConfig.Rebirth.StartRolls * Formulas.fortunePrice(data)) else GameConfig.StartingCash
 	for _, owned in data.companions do
 		owned.level = Formulas.startLevel(data)
 	end
@@ -835,6 +970,16 @@ end
 function Actions.hold(_, profile)
 	profile.data.settings.hold = not profile.data.settings.hold
 	return true
+end
+
+-- Picks one of the game speeds. Returns the one the zone runs at now, which is slower when someone in the group picked that.
+function Actions.speed(player, profile, speed)
+	if type(speed) ~= "number" or not table.find(GameConfig.Speed.Choices, speed) then
+		return false, "There is no such speed."
+	end
+	profile.data.settings.speed, profile.data.settings.speedPicked = speed, true
+	local arena = Arenas.of(player)
+	return true, if arena then Arenas.updatePace(arena) / GameConfig.Speed.Base else speed
 end
 
 -- Shows a pet or trail from the shop, or puts it away.

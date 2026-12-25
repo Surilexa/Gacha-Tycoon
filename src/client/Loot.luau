@@ -1,5 +1,5 @@
 -- Shows what was just found: a card per piece, one under the other at the right edge. Other messages never replace them, and
--- when there are many they wait for a place. What belongs in the Artifacts menu then flies into its button.
+-- when there are many they wait for a place. Once its card is gone, what belongs in the Outfit menu flies into its button.
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -9,7 +9,8 @@ local make, text, frame = Theme.make, Theme.text, Theme.frame
 local WIDTH, HEIGHT, GAP, PICTURE = 272, 80, 8, 64
 local PLACES = 3 -- how many fit under each other
 local STAY = 5 -- seconds each is shown
-local LOOK = 1.5 -- seconds before a picture takes off
+local GONE = 0.27 -- seconds a card takes to slide away
+local HANG = 0.15 -- and how long its picture then stays before it takes off
 local FLIGHT = 0.8
 
 local Loot = {}
@@ -42,10 +43,10 @@ local function welcome(button, color)
 	tween(jump, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
 end
 
--- Sends a copy of the picture from its card to the menu button, in an arc.
+-- Leaves the picture behind while its card slides away, then sends it to the menu button in an arc.
 local function fly(card, item)
 	local button = spot(item.menu)
-	if not button or not card.Parent then
+	if not button then
 		return
 	end
 	local origin = parent.AbsolutePosition
@@ -56,6 +57,7 @@ local function fly(card, item)
 	local flying = frame(Theme.Night, UDim2.fromOffset(from.X, from.Y), UDim2.fromOffset(PICTURE, PICTURE), { size, item.picture(UDim2.new(), PICTURE) }, { Name = "Flying", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 8, Parent = parent })
 	card.Picture.Visible = false
 	local height = math.max(90, math.abs(to.X - from.X) * 0.35)
+	task.wait(GONE + HANG)
 	local share = 0
 	while share < 1 and flying.Parent do
 		share = math.min(share + task.wait() / FLIGHT, 1)
@@ -66,18 +68,24 @@ local function fly(card, item)
 		flying.Rotation = -16 * math.sin(share * math.pi)
 	end
 	flying:Destroy()
+	if share < 1 or not button.Parent then
+		return
+	end
 	welcome(button, item.color)
 end
 
 local advance
 
-local function leave(card)
+local function leave(card, item)
+	if item.menu then
+		task.spawn(fly, card, item)
+	end
 	local index = table.find(shown, card)
 	if index then
 		table.remove(shown, index)
 	end
-	tween(card, 0.25, { Position = UDim2.new(1.2, 0, 1, card.Position.Y.Offset) }, nil, Enum.EasingDirection.In)
-	task.delay(0.27, card.Destroy, card)
+	tween(card, GONE - 0.02, { Position = UDim2.new(1.2, 0, 1, card.Position.Y.Offset) }, nil, Enum.EasingDirection.In)
+	task.delay(GONE, card.Destroy, card)
 	arrange()
 	advance()
 end
@@ -98,10 +106,7 @@ function advance()
 		}, { Name = "Found", BackgroundTransparency = 0.05, Parent = column })
 		table.insert(shown, card)
 		arrange()
-		if item.menu then
-			task.delay(LOOK, fly, card, item)
-		end
-		task.delay(STAY, leave, card)
+		task.delay(STAY, leave, card, item)
 	end
 end
 
@@ -114,12 +119,12 @@ end
 
 function Loot.start(gui, find)
 	parent, spot = gui, find
-	-- Phones have the jump button in that corner.
+	-- Phones have the jump button in that corner, and other screens the card of the guide.
 	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	column = make("Frame", {
 		Name = "Loot",
 		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -14, 1, if touch then -170 else -86),
+		Position = UDim2.new(1, -14, 1, if touch then -170 else -116),
 		Size = UDim2.fromOffset(WIDTH, PLACES * (HEIGHT + GAP)),
 		BackgroundTransparency = 1,
 		ZIndex = 6, -- over the menus, under the roll animation

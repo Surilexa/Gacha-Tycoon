@@ -9,14 +9,14 @@ local function load(name, requireFn)
 		environment = {
 			Color3 = roblox.Color3,
 			Vector3 = roblox.Vector3,
-			script = { Parent = { GameConfig = "GameConfig" } },
+			script = { Parent = { GameConfig = "GameConfig", OutfitLibrary = "OutfitLibrary" } },
 			require = requireFn,
 		},
 	})()
 end
 
 local GameConfig = load("GameConfig", nil)
-local Formulas = load("Formulas", function()
-	return GameConfig
+local Formulas = load("Formulas", function(name)
+	return if name == "GameConfig" then GameConfig else { ready = function() return true end }
 end)
 return { GameConfig = GameConfig, Formulas = Formulas }

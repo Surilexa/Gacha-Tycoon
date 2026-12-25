@@ -10,6 +10,7 @@ local GameConfig = require(Shared.GameConfig)
 local Formulas = require(Shared.Formulas)
 local Coins = require(script.Parent.Coins)
 local Effects = require(script.Parent.Effects)
+local Pace = require(script.Parent.Pace)
 local Rig = require(script.Parent.Rig)
 local Spells = require(script.Parent.Spells)
 local Ultimates = require(script.Parent.Ultimates)
@@ -306,7 +307,7 @@ end
 -- Whether a companion is still blinking. It goes home when no strike has come for a moment.
 local function blinking(member, delta)
 	local flicker = member.flicker
-	flicker.time += delta
+	flicker.time += delta * Pace.share()
 	if flicker.time > flicker.gap + 0.3 then
 		member.flicker, member.action = nil, nil
 		return false
@@ -317,7 +318,7 @@ end
 -- Moves one companion through its attack. Returns the height of its leap, or nil on the ground.
 local function fight(member, action, index, root, delta, alpha)
 	local body, companion = member.body, member.companion
-	action.time += delta
+	action.time += delta * Pace.share()
 	if action.still then
 		return nil
 	end
@@ -519,7 +520,7 @@ local function fly(member, feet, delta)
 	local before, now = summon.at, action and progress(action)
 	local look, play, moment
 	if run then
-		run.time += delta
+		run.time += delta * Pace.share()
 		summon.at = run.path(run.time)
 		look = if run.breathes then run.target - summon.at else run.path(run.time + 0.1) - summon.at
 		if run.breathes then
@@ -671,9 +672,9 @@ local function step(delta)
 	local alpha = 1 - math.exp(-8 * delta)
 	local mobs = workspace:FindFirstChild("Mobs")
 	local camera = workspace.CurrentCamera
-	Spells.step(delta)
+	Spells.step(delta * Pace.share())
 	for name, entry in attackers do
-		if now - entry.when > 1.5 then
+		if now - entry.when > 1.5 / Pace.share() then
 			attackers[name] = nil
 		end
 	end

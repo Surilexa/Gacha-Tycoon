@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local Clock = require(script.Parent.Clock)
 
 local Mobs = {}
 local WALK_SPEED, PULL_SPEED = 5, 32 -- studs a second
@@ -128,7 +129,7 @@ local function spawnMob(arena, slot)
 	mover.Attachment0 = attachment
 	mover.Position = home
 	mover.MaxForce = 1e7
-	mover.MaxVelocity = WALK_SPEED
+	mover.MaxVelocity = WALK_SPEED * arena.clock.pace
 	mover.Parent = body
 	local upright = Instance.new("AlignOrientation")
 	upright.Mode = Enum.OrientationAlignmentMode.OneAttachment
@@ -228,7 +229,7 @@ end
 
 -- Keeps a monster on its spot for this many seconds.
 function Mobs.hold(mob, seconds)
-	mob.heldUntil = os.clock() + seconds
+	mob.heldUntil = Clock.now(mob.arena.clock) + seconds
 	mob.mover.Position = Vector3.new(mob.body.Position.X, mob.home.Y, mob.body.Position.Z)
 end
 
@@ -238,7 +239,7 @@ function Mobs.pull(mob, place, near, seconds)
 	local away = (mob.body.Position - place) * Vector3.new(1, 0, 1)
 	if not mob.boss and away.Magnitude > near then
 		local spot = place + away.Unit * near
-		mob.mover.MaxVelocity = PULL_SPEED
+		mob.mover.MaxVelocity = PULL_SPEED * mob.arena.clock.pace
 		mob.mover.Position = Vector3.new(spot.X, mob.home.Y, spot.Z)
 	end
 end
@@ -295,7 +296,7 @@ function Mobs.hurt(mob, player, amount)
 		return
 	end
 	if mob.boss then
-		local now = os.clock()
+		local now = Clock.now(mob.arena.clock)
 		if now < (mob.restUntil or 0) then
 			return
 		end
@@ -323,14 +324,15 @@ function Mobs.hurt(mob, player, amount)
 	mob.body:Destroy()
 	Mobs.onKilled(mob)
 	if mob.boss then
+		local wait = mob.boss.RespawnTime / arena.clock.pace
 		for other in arena.players do
-			bossBack[bossKey(other, mob.zone)] = os.clock() + mob.boss.RespawnTime
+			bossBack[bossKey(other, mob.zone)] = os.clock() + wait
 		end
-		showTimer(arena, mob.boss.RespawnTime)
-		task.delay(mob.boss.RespawnTime, bossReturns, arena)
+		showTimer(arena, wait)
+		task.delay(wait, bossReturns, arena)
 	else
 		-- Monsters come back faster for a group, so everyone has something to fight.
-		task.delay(GameConfig.Mob.RespawnTime / arena.crowd, spawnMob, arena, mob.slot)
+		task.delay(GameConfig.Mob.RespawnTime / arena.crowd / arena.clock.pace, spawnMob, arena, mob.slot)
 	end
 end
 
@@ -378,12 +380,12 @@ function Mobs.start()
 				local left = math.max(0, math.ceil(timer.ends - os.clock()))
 				timer.label.Text = string.format("👑 Boss returns in %d:%02d", left // 60, left % 60)
 			end
-			local now = os.clock()
 			for arena in arenas do
+				local now = Clock.now(arena.clock)
 				for _, mob in arena.mobs do
 					checkTime(mob, now)
 					if now >= (mob.heldUntil or 0) and math.random() < 0.25 then
-						mob.mover.MaxVelocity = WALK_SPEED
+						mob.mover.MaxVelocity = WALK_SPEED * arena.clock.pace
 						mob.mover.Position = mob.home + Vector3.new(math.random(-6, 6), 0, math.random(-6, 6))
 					end
 				end

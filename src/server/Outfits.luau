@@ -1,15 +1,50 @@
--- Puts the artifacts and accessories a player wears, or chose to look like, on their character, where everyone can see them.
+-- Puts the outfit a player wears on their character, where everyone can see them.
 local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.GameConfig)
 local Formulas = require(Shared.Formulas)
-local ArtifactModels = require(Shared.ArtifactModels)
+local OutfitModels = require(Shared.OutfitModels)
 
 local Outfits = {}
-local looks = {} -- [player] = { [slot name] = artifact or accessory id }
+local looks = {} -- [player] = { [slot name] = accessory id }
 local trails = {} -- [player] = shop item id
 
+local avatars = setmetatable({}, { __mode = "k" }) -- [character] = the description of the player's own avatar, once it was changed
+local dressing = setmetatable({}, { __mode = "k" }) -- [character] = true while its body changes, "again" when the looks changed since
+
+-- Gives a character the body that clothes are made for, or its own back. This asks Roblox for the parts, so it can take a moment.
+local function changeBody(character, worn)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local wanted = OutfitModels.needsBody(worn)
+	if not humanoid or wanted == (character:GetAttribute("OutfitBody") == true) then
+		return
+	end
+	local ok, problem = pcall(function()
+		avatars[character] = avatars[character] or humanoid:GetAppliedDescription()
+		-- What is worn hangs on the parts that are about to go.
+		local old = character:FindFirstChild("Outfit")
+		if old then
+			old:Destroy()
+		end
+		humanoid:ApplyDescription(if wanted then OutfitModels.withBody(avatars[character]) else avatars[character])
+	end)
+	if ok then
+		character:SetAttribute("OutfitBody", if wanted then true else nil)
+	else
+		warn("The body could not be changed: " .. tostring(problem))
+	end
+end
+
 local function dress(player, character)
-	ArtifactModels.dress(character, looks[player] or {})
+	if dressing[character] then
+		dressing[character] = "again"
+		return
+	end
+	repeat
+		dressing[character] = true
+		changeBody(character, looks[player] or {})
+	until dressing[character] == true
+	dressing[character] = nil
+	OutfitModels.dress(character, looks[player] or {})
 end
 
 -- A ribbon of light behind the player, as wide as their back is tall.
@@ -61,15 +96,13 @@ end
 function Outfits.wear(player, shown)
 	local before = looks[player] or {}
 	local same = true
-	for _, slots in { GameConfig.ArtifactSlots, GameConfig.AccessorySlots } do
-		for _, slot in slots do
-			same = same and before[slot.Name] == shown[slot.Name]
-		end
+	for _, slot in GameConfig.AccessorySlots do
+		same = same and before[slot.Name] == shown[slot.Name]
 	end
 	if not same then
 		looks[player] = shown
 		if player.Character then
-			dress(player, player.Character)
+			task.spawn(dress, player, player.Character)
 		end
 	end
 end
@@ -79,8 +112,8 @@ function Outfits.watch(player)
 		dress(player, character)
 		ribbon(player, character)
 	end)
-	if player.Character then
-		dress(player, player.Character)
+	if player.Character and player:HasAppearanceLoaded() then
+		task.spawn(dress, player, player.Character)
 	end
 end
 

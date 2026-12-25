@@ -8,6 +8,7 @@ local Arenas = require(script.Parent.Arenas)
 local Battle = require(script.Parent.Battle)
 local Drops = require(script.Parent.Drops)
 local Profiles = require(script.Parent.Profiles)
+local Seasons = require(script.Parent.Seasons)
 local Shop = require(script.Parent.Shop)
 
 local DevTools = { actions = {} }
@@ -90,7 +91,7 @@ end
 function DevTools.actions.devEverything(player, profile)
 	local data = profile.data
 	DevTools.actions.devUnlockAll(player, profile)
-	DevTools.actions.devArtifacts(player, profile)
+	DevTools.actions.devOutfit(player, profile)
 	local highest = 1
 	for _, level in GameConfig.AbilityLevels do
 		highest = math.max(highest, level)
@@ -100,6 +101,9 @@ function DevTools.actions.devEverything(player, profile)
 	end
 	data.zone, data.best = GameConfig.MaxZone, GameConfig.MaxZone
 	data.slots, data.magnet = #GameConfig.Slots, #GameConfig.MagnetPet
+	for _, upgrade in GameConfig.Upgrades do
+		data.upgrades[upgrade.Id] = #upgrade.Levels
+	end
 	data.level = math.max(data.level, 500)
 	for name, least in { tickets = 100, golden = 100, coins = 1e6, essence = 1e6, dust = 1e6 } do
 		data[name] = math.max(data[name], least)
@@ -127,11 +131,8 @@ function DevTools.actions.devEssence(_, profile)
 	return true
 end
 
-function DevTools.actions.devArtifacts(_, profile)
-	for _, artifact in GameConfig.Artifacts do
-		profile.data.artifacts.owned[artifact.Id] = true
-	end
-	for _, accessory in GameConfig.Accessories do
+function DevTools.actions.devOutfit(_, profile)
+	for _, accessory in Formulas.accessoriesByRarity() do
 		profile.data.accessories.owned[accessory.Id] = true
 	end
 	return true
@@ -153,24 +154,55 @@ function DevTools.actions.devLogin(_, profile)
 	return true
 end
 
+-- One tier further on the season pass.
+function DevTools.actions.devSeason(_, profile)
+	Seasons.renew(profile.data)
+	Seasons.addPoints(profile.data, (Formulas.season()).TierPoints)
+	return true
+end
+
+-- Has the season pass without buying it, or not any more.
+function DevTools.actions.devSeasonPass(_, profile)
+	Seasons.renew(profile.data)
+	profile.data.season.bought = not profile.data.season.bought
+	return true
+end
+
+-- What buying this dust pack would give.
+function DevTools.actions.devDustPack(_, profile, index)
+	local pack = GameConfig.DustProducts[index]
+	if not pack then
+		return false, "Unknown pack."
+	end
+	profile.data.boughtDust += pack.Dust
+	return true
+end
+
 function DevTools.actions.devDust(_, profile)
 	profile.data.dust += 1000
 	return true
 end
 
--- Puts the selector banner one roll away from its guarantee.
+-- Puts the selector and the Christmas banner one roll away from their guarantee.
 function DevTools.actions.devPity(_, profile)
 	for rarity, count in GameConfig.Selector.Pity do
 		profile.data.pity[rarity] = count - 1
 	end
+	profile.data.christmasPity = GameConfig.Christmas.Pity - 1
 	return true
 end
 
 function DevTools.actions.devReset(player, profile)
 	-- Keep receipts, so a past purchase can never be granted a second time.
-	local receipts, passes = profile.data.receipts, profile.data.passes
+	local receipts, passes, bought = profile.data.receipts, profile.data.passes, profile.data.season.bought
 	profile.data = Profiles.newData()
+	for id in passes do
+		-- Pets that were bought with game money go too.
+		passes[id] = if Formulas.getShopItem(id).Cash then nil else true
+	end
 	profile.data.receipts, profile.data.passes = receipts, passes
+	Seasons.renew(profile.data)
+	profile.data.season.bought = bought
 	profile.infiniteCash = false
 	Drops.forget(player)
 	Arenas.enter(player, 1)

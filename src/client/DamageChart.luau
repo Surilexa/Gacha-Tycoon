@@ -125,6 +125,11 @@ function DamageChart.update(data)
 end
 
 -- Starts closed on small screens, where space is short.
+-- New players do not see it before there is something to compare.
+function DamageChart.reveal(shows)
+	panel.Visible = shows
+end
+
 function DamageChart.build(parent, startsOpen)
 	open = startsOpen
 	header = Theme.button("", Theme.Night, UDim2.new(1, -112, 0, 0), UDim2.fromOffset(112, HEADER - 4), function()

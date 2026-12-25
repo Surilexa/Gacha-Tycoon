@@ -55,7 +55,7 @@ function Drops.step(player, position)
 	if not profile or not list then
 		return
 	end
-	local now, walk = os.clock(), GameConfig.WalkPickupRadius
+	local now, walk = os.clock(), Formulas.pickupRadius(profile.data)
 	local vac = Formulas.vac(Formulas.vacNumber(profile.data))
 	local pull = pulls[player] or { at = now, ready = 0, position = position }
 	pulls[player] = pull

@@ -129,7 +129,7 @@ function Friends.hero(player, userId, id)
 end
 
 -- What a player looks like to others, or nil when this one may not or cannot see it: { id, name, level, rebirths, best,
--- dps, title, heroes, artifacts, accessories, achievements = how many }. Each hero also has its stats.
+-- dps, title, heroes, accessories, achievements = how many }. Each hero also has its stats.
 function Friends.profile(player, userId)
 	if type(userId) ~= "number" then
 		return nil
@@ -153,7 +153,7 @@ function Friends.profile(player, userId)
 	end
 	return {
 		id = userId, name = name, level = data.level, rebirths = data.rebirths, best = data.best, dps = Formulas.teamDps(data),
-		title = data.profile.title, heroes = heroes, artifacts = data.artifacts, accessories = data.accessories, achievements = achievements,
+		title = data.profile.title, heroes = heroes, accessories = data.accessories, achievements = achievements,
 	}
 end
 

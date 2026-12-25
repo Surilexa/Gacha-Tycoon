@@ -1,17 +1,33 @@
 -- Pure game maths, shared by the server (which decides) and the client (which only displays).
 local GameConfig = require(script.Parent.GameConfig)
+local OutfitLibrary = require(script.Parent.OutfitLibrary)
 
 local Formulas = {}
 
--- The two gacha banners. Both use the same rarity odds.
+-- The two gacha banners. Both use the same rarity odds. Companions of a season are not on them.
 local banners = {
-	companion = { items = GameConfig.Companions, byId = {}, perRarity = {} },
+	companion = { items = {}, byId = {}, perRarity = {} },
 	gear = { items = GameConfig.Gear, byId = {}, perRarity = {} },
 }
+local seasonal = {} -- [season] = the companions that only come in it
+for _, companion in GameConfig.Companions do
+	if companion.Season then
+		seasonal[companion.Season] = seasonal[companion.Season] or {}
+		table.insert(seasonal[companion.Season], companion)
+	else
+		table.insert(banners.companion.items, companion)
+	end
+end
 for _, banner in banners do
 	for _, item in banner.items do
 		banner.byId[item.Id] = item
 		banner.perRarity[item.Rarity] = (banner.perRarity[item.Rarity] or 0) + 1
+	end
+end
+
+for _, companions in seasonal do
+	for _, companion in companions do
+		banners.companion.byId[companion.Id] = companion
 	end
 end
 
@@ -298,10 +314,46 @@ function Formulas.stars(dupes)
 	return stars
 end
 
+-- The powers in GameConfig.StarPowers that a companion has with this many copies. With kind, only those of that kind.
+function Formulas.starPowers(id, dupes, kind)
+	local list = {}
+	for number, power in GameConfig.StarPowers[Formulas.getCompanion(id).Id] or {} do
+		if number <= Formulas.stars(dupes or 0) and (not kind or power.Kind == kind) then
+			table.insert(list, power)
+		end
+	end
+	return list
+end
+
+-- An ability with what the companion's star powers change about it, or nil if there is none with that number.
+local tunedCache = {}
+function Formulas.tuned(id, index, dupes)
+	local ability = Formulas.abilities(id)[index]
+	local tunes = if ability and (dupes or 0) > 0 then Formulas.starPowers(id, dupes, "Tune") else {}
+	if #tunes == 0 then
+		return ability
+	end
+	local key = Formulas.getCompanion(id).Id .. ":" .. index .. ":" .. Formulas.stars(dupes)
+	if not tunedCache[key] then
+		local copy = table.clone(ability)
+		for _, tune in tunes do
+			for stat, amount in if tune.Of == index then tune.Add else {} do
+				copy[stat] += amount
+			end
+			for stat, factor in if tune.Of == index then tune.Times else {} do
+				copy[stat] *= factor
+			end
+		end
+		tunedCache[key] = copy
+	end
+	return tunedCache[key]
+end
+
 -- What makes a companion special (numbers 7 and 8 in GameConfig.Abilities) and its number, or nil. With kind, only one of that kind.
-function Formulas.trait(id, kind)
+-- dupes is only needed for its numbers with the star powers.
+function Formulas.trait(id, kind, dupes)
 	for index = 7, 8 do
-		local trait = Formulas.abilities(id)[index]
+		local trait = Formulas.tuned(id, index, dupes)
 		if trait and (not kind or trait.Kind == kind) then
 			return trait, index
 		end
@@ -315,7 +367,7 @@ function Formulas.gauge(id)
 	return trait, "Gauge_" .. id:gsub("%*", "_borrowed")
 end
 
--- What the Bonds of the companions on this team give every hero on it, as { [stat] = share }, and a list with who gives it:
+-- What the Bonds and star powers of the companions on this team give every hero on it, as { [stat] = share }, and a list with who gives it:
 -- { id, stat, share }.
 function Formulas.bonds(data)
 	local total, givers = { Attack = 0, Crit = 0, CritDamage = 0, Speed = 0, Cooldown = 0 }, {}
@@ -326,41 +378,54 @@ function Formulas.bonds(data)
 			total[bond.Stat] += bond.Power * stars
 			table.insert(givers, { id = id, stat = bond.Stat, share = bond.Power * stars })
 		end
+		for _, power in if owned then Formulas.starPowers(id, owned.dupes, "Team") else {} do
+			for stat, share in power.Stats do
+				total[stat] += share
+				table.insert(givers, { id = id, stat = stat, share = share })
+			end
+		end
 	end
 	return total, givers
 end
 
 -- What the stars add to a companion's abilities: { ability = what their damage is multiplied by, wound, expose, kind = the wound
 -- in GameConfig.Wounds.Kinds, mark = { stat, share } when its Mark is about crits, signature = its own star power, or nil until
--- it has every star }.
+-- it has every star, debuffs = the Debuffs among its star powers, executes = what makes it hit weak enemies harder }.
 function Formulas.starPower(id, dupes)
 	local star, companion = GameConfig.Stars[Formulas.stars(dupes)], Formulas.getCompanion(id)
 	local kit = GameConfig.StarKits[companion.Id] or GameConfig.StarKits[companion.Class]
 	local mark = Formulas.trait(id, "Mark")
 	local marked = if mark then mark.Power + mark.Star * Formulas.stars(dupes) else 0
 	local weakens, inflicts = mark ~= nil and mark.Stat == "Damage", Formulas.trait(id, "Inflict")
+	local signature, executes = if star and star.Signature then kit.Signature else nil, Formulas.starPowers(id, dupes, "Execute")
+	if signature and signature.Kind == "Execute" then
+		table.insert(executes, signature)
+	end
 	return {
 		ability = 1 + (if star then star.Ability else 0),
 		wound = (if star then star.Wound else 0) + (if inflicts then inflicts.Power else 0),
 		expose = (if star then star.Expose else 0) + (if weakens then marked else 0),
 		mark = if mark and not weakens then { stat = mark.Stat, share = marked } else nil,
 		kind = kit.Wound,
-		signature = if star and star.Signature then kit.Signature else nil,
+		signature = signature,
+		debuffs = Formulas.starPowers(id, dupes, "Debuff"),
+		executes = executes,
 	}
 end
 
-function Formulas.signatureText(signature)
+-- wound is the kind of wound the hero causes, from GameConfig.Wounds.Kinds, and first the name of its first big ability.
+function Formulas.signatureText(signature, wound, first)
 	local power = math.floor((signature.Power or 0) * 100 + 0.5)
 	if signature.Kind == "Encore" then
-		return string.format("Its first big ability is used twice, the second time for %d%% of the damage", power)
+		return string.format("%s casts twice, the second time for %d%% damage", first, power)
 	elseif signature.Kind == "Echo" then
-		return string.format("Every attack strikes a second time for %d%% damage", power)
+		return string.format("Attacks hit a second time for %d%% damage", power)
 	elseif signature.Kind == "Execute" then
-		return string.format("Execute: +%d%% damage to enemies below %d%% health", power, signature.Below * 100 + 0.5)
+		return string.format("Execute: Deals %d%% more damage to enemies below %d%% health", power, signature.Below * 100 + 0.5)
 	elseif signature.Kind == "Rally" then
-		return string.format("Its ultimate gives your group +%d%% damage for %ds", power, signature.Duration)
+		return string.format("The ultimate grants your group %d%% more damage for %ds", power, signature.Duration)
 	end
-	return "Its normal attacks leave wounds as well"
+	return "Normal attacks also " .. wound.Text
 end
 
 function Formulas.statName(stat)
@@ -369,9 +434,109 @@ end
 
 -- What a Mark does to an enemy, in words.
 function Formulas.markText(mark, share)
-	local words = { Damage = "+%d%% damage from everyone", Crit = "+%d%% chance to be crit by everyone", CritDamage = "+%d%% crit damage from everyone" }
-	local keyword = mark.Keyword or GameConfig.MarkWords[mark.Stat]
-	return (if keyword == "Blood Loss" then "suffer " else "are ") .. keyword .. string.format(": " .. words[mark.Stat], share * 100 + 0.5)
+	return string.format("inflict a %d%% %s debuff", share * 100 + 0.5, mark.Keyword or GameConfig.MarkWords[mark.Stat])
+end
+
+-- Some stats and their shares as "20% attack, 10% crit chance and 10% cooldown reduction".
+local function statList(stats)
+	local parts = {}
+	for _, stat in { "Attack", "Speed", "Haste", "Crit", "CritDamage", "Cooldown" } do
+		if stats[stat] then
+			table.insert(parts, string.format("%d%% %s", stats[stat] * 100 + 0.5, if stat == "Haste" then "attack speed" else Formulas.statName(stat)))
+		end
+	end
+	local last = table.remove(parts)
+	return if #parts > 0 then table.concat(parts, ", ") .. " and " .. last else last
+end
+
+local function percent(share)
+	return string.format("%d%%", share * 100 + 0.5)
+end
+
+-- What a Tune does to one ability, in words. ability is how it was and after how it is now.
+local function tuneText(power, ability, after)
+	local add, times, kind = power.Add, power.Times, ability.Kind
+	if kind == "Heat" then
+		if add.Full then
+			return string.format("%s %s at %d %s instead of %d", ability.Keyword, if ability.Keyword == "Heat" then "explodes" else "bursts", after.Full, if ability.Keyword == "Heat" then "Heat" else "petals", ability.Full)
+		end
+		return string.format("%s deals %s damage instead of %s and hits %d more enemies", ability.Keyword, percent(after.Power), percent(ability.Power), add.Targets)
+	elseif kind == "Shatter" then
+		return string.format("Shatter deals %s damage instead of %s", percent(after.Power), percent(ability.Power))
+	elseif kind == "Souls" then
+		return string.format("Each Soul grants +%s damage instead of +%s", percent(after.Power), percent(ability.Power))
+	elseif kind == "Orders" then
+		return string.format("An Order grants %s more damage instead of %s", percent(after.Power), percent(ability.Power))
+	elseif kind == "Rhythm" then
+		return string.format("Rhythm grants up to %s attack speed instead of %s", percent(after.Power * after.Most), percent(ability.Power * ability.Most))
+	elseif kind == "Stars" then
+		if add.Most then
+			return string.format("A Constellation holds up to %d stars instead of %d", after.Most, ability.Most)
+		end
+		return string.format("Constellation stars deal %s damage instead of %s", percent(after.Power), percent(ability.Power))
+	elseif kind == "Hunt" then
+		return string.format("Prey takes %s more damage instead of %s", percent(after.Power), percent(ability.Power))
+	elseif kind == "Threads" then
+		return string.format("Threaded enemies share %s of the damage they take instead of %s", percent(after.Power), percent(ability.Power))
+	elseif kind == "Soldiers" then
+		return string.format("Each Sand Soldier deals %s damage instead of %s", percent(after.Power), percent(ability.Power))
+	elseif kind == "Gauge" then
+		return string.format("%s builds %s faster", ability.Keyword, percent(add.Fill / ability.Fill))
+	elseif kind == "Buff" then
+		if after.Self == after.Power then
+			return string.format("%s grants %s more damage instead of %s", ability.Name, percent(after.Power), percent(ability.Power))
+		end
+		return string.format("%s now grants the group %s more damage, and the hero %s", ability.Name, percent(after.Power), percent(after.Self))
+	end
+	local parts = {}
+	if add.Targets then
+		table.insert(parts, string.format("hits %d more enemies", add.Targets))
+	end
+	if add.Waves then
+		table.insert(parts, string.format("strikes %d more times", add.Waves))
+	end
+	if add.Strikes then
+		table.insert(parts, string.format("strikes %d more times", add.Strikes))
+	end
+	if add.Suns then
+		table.insert(parts, string.format("launches %d more suns", add.Suns))
+	end
+	if times.Power then
+		table.insert(parts, string.format("deals %s more damage", percent(times.Power - 1)))
+	end
+	if times.Every then
+		table.insert(parts, string.format("has a %s shorter cooldown", percent(1 - times.Every)))
+	end
+	local last = table.remove(parts)
+	return ability.Name .. " " .. (if #parts > 0 then table.concat(parts, ", ") .. " and " .. last else last)
+end
+
+-- One of a hero's star powers in words, for the star with this number.
+function Formulas.starPowerText(id, power, number)
+	local before = GameConfig.Stars[number - 1]
+	local ability = power.Of and Formulas.tuned(id, power.Of, if before then before.Copies else 0)
+	if power.Kind == "Team" then
+		return "Your team gains " .. statList(power.Stats)
+	elseif power.Kind == "Own" then
+		return "Gains " .. statList(power.Stats)
+	elseif power.Kind == "Rally" then
+		return string.format(if ability.Kind == "Gauge" then "When %s is full, your group gains %s for %ds" else "%s grants your group %s for %ds", ability.Name, statList(power), power.Duration)
+	elseif power.Kind == "Recharge" then
+		return string.format("%s %s", ability.Name, if power.Team then string.format(if power.Share < 1 then "restores %d%% of the cooldown of your team's big abilities" else "resets the cooldown of your team's big abilities", power.Share * 100 + 0.5) else "resets the cooldown of all big abilities")
+	elseif power.Kind == "Reap" then
+		return string.format("Each enemy your team kills reduces the ultimate's cooldown by %gs", power.Seconds)
+	elseif power.Kind == "Debuff" then
+		return string.format("Abilities also inflict a %s %s debuff for %ds", percent(power.Power), GameConfig.MarkWords[power.Stat], GameConfig.Wounds.ExposeSeconds)
+	elseif power.Kind == "Held" then
+		return string.format("%s enemies suffer a %s Exposed debuff", power.Keyword, percent(power.Power))
+	elseif power.Kind == "Execute" then
+		return string.format("Execute: Deals %s more damage to enemies below %s health", percent(power.Power), percent(power.Below))
+	elseif power.Kind == "Twice" then
+		return string.format("%s casts twice, the second time for %s damage", ability.Name, percent(power.Power))
+	elseif power.Kind == "Learn" then
+		return "New ability. " .. Formulas.abilityText(ability)
+	end
+	return tuneText(power, ability, Formulas.tuned(id, power.Of, GameConfig.Stars[number].Copies))
 end
 
 -- What one star brings on top of the one before, as a list of { title, detail }.
@@ -380,21 +545,24 @@ function Formulas.starSteps(id, number)
 	local companion, wounds = Formulas.getCompanion(id), GameConfig.Wounds
 	local kit = GameConfig.StarKits[companion.Id] or GameConfig.StarKits[companion.Class]
 	local kind = wounds.Kinds[kit.Wound]
-	local steps = { { "Power", string.format("Attack +%d%%, ability damage +%d%%", star.Attack * 100 + 0.5, star.Ability * 100 + 0.5) } }
+	local steps, special = {}, (GameConfig.StarPowers[companion.Id] or {})[number]
+	if special then
+		table.insert(steps, { special.Name, Formulas.starPowerText(id, special, number) })
+	elseif star.Signature then
+		table.insert(steps, { kit.Signature.Name, Formulas.signatureText(kit.Signature, kind, Formulas.abilities(id)[2].Name) })
+	end
+	table.insert(steps, { "Power", string.format("Attack +%d%%, ability damage +%d%%", star.Attack * 100 + 0.5, star.Ability * 100 + 0.5) })
 	if star.Wound > before.Wound then
-		table.insert(steps, { kind.Keyword, string.format("%s Its abilities %s for %d%% of its attack over %ds", kind.Icon, kind.Text, Formulas.starPower(id, star.Copies).wound * 100 + 0.5, wounds.Seconds) })
+		table.insert(steps, { kind.Keyword, string.format("%s Abilities %s, dealing %d%% of attack over %ds", kind.Icon, kind.Text, Formulas.starPower(id, star.Copies).wound * 100 + 0.5, wounds.Seconds) })
 	end
 	if star.Expose > before.Expose then
-		table.insert(steps, { "Exposed", string.format("%s They are Exposed: +%d%% damage from everyone for %ds", wounds.ExposeIcon, star.Expose * 100 + 0.5, wounds.ExposeSeconds) })
+		table.insert(steps, { "Exposed", string.format("%s Abilities inflict a %d%% Exposed debuff for %ds", wounds.ExposeIcon, star.Expose * 100 + 0.5, wounds.ExposeSeconds) })
 	end
 	local trait = Formulas.trait(id)
 	if trait and trait.Kind == "Bond" then
-		table.insert(steps, { trait.Name, string.format("Your whole team has +%d%% %s", trait.Power * number * 100 + 0.5, Formulas.statName(trait.Stat)) })
+		table.insert(steps, { trait.Name, string.format("Your team gains %d%% %s", trait.Power * number * 100 + 0.5, Formulas.statName(trait.Stat)) })
 	elseif trait and trait.Kind == "Mark" then
-		table.insert(steps, { trait.Name, string.format("Enemies its abilities hit %s", Formulas.markText(trait, trait.Power + trait.Star * number)) })
-	end
-	if star.Signature then
-		table.insert(steps, { kit.Signature.Name, Formulas.signatureText(kit.Signature) })
+		table.insert(steps, { trait.Name, string.format("Abilities %s", Formulas.markText(trait, trait.Power + trait.Star * number)) })
 	end
 	return steps
 end
@@ -410,15 +578,21 @@ function Formulas.abilities(id)
 	return GameConfig.Abilities[companion.Id] or GameConfig.Abilities[companion.Class]
 end
 
+-- The level at which a companion learns one of its abilities. An evolved one keeps the levels it started with.
+function Formulas.abilityLevel(id, index)
+	return index == 3 and GameConfig.UltimateLevels[Formulas.getCompanion(id).Rarity] or GameConfig.AbilityLevels[index]
+end
+
 -- One of a companion's abilities by its number (GameConfig.AbilityLevels), or nil while its level is too low or it has none.
-function Formulas.ability(id, index, level)
-	return if level >= GameConfig.AbilityLevels[index] then Formulas.abilities(id)[index] else nil
+-- dupes is for what its stars change about them.
+function Formulas.ability(id, index, level, dupes)
+	return if level >= Formulas.abilityLevel(id, index) then Formulas.tuned(id, index, dupes) else nil
 end
 
 -- The ability of one kind that a companion has learned, such as its Echo.
-function Formulas.learned(id, kind, level)
+function Formulas.learned(id, kind, level, dupes)
 	for index in GameConfig.AbilityLevels do
-		local ability = Formulas.ability(id, index, level)
+		local ability = Formulas.ability(id, index, level, dupes)
 		if ability and ability.Kind == kind then
 			return ability
 		end
@@ -427,13 +601,16 @@ function Formulas.learned(id, kind, level)
 end
 
 -- The big abilities a companion uses by itself every few seconds, as { [number] = ability }.
-function Formulas.timed(id, level)
+function Formulas.timed(id, level, dupes)
 	local result = {}
 	for index in GameConfig.AbilityLevels do
-		local ability = index ~= 3 and Formulas.ability(id, index, level)
+		local ability = index ~= 3 and Formulas.ability(id, index, level, dupes)
 		if ability and ability.Every then
 			result[index] = ability
 		end
+	end
+	for _, power in Formulas.starPowers(id, dupes, "Learn") do
+		result[power.Of] = Formulas.abilities(id)[power.Of]
 	end
 	return result
 end
@@ -512,8 +689,8 @@ end
 -- Seconds between two uses of a timed ability or the ultimate, with the companion's level bonuses and the cooldown reduction
 -- from its equipment. One that lasts for a while always ends first. tempo is extra combat speed: attacks already bring it to
 -- the abilities they charge, so here it only hurries the others.
-function Formulas.every(id, index, level, cooldown, tempo)
-	local bonus, ability = Formulas.milestones(id, level), Formulas.abilities(id)[index]
+function Formulas.every(id, index, level, cooldown, tempo, dupes)
+	local bonus, ability = Formulas.milestones(id, level), Formulas.tuned(id, index, dupes)
 	local hurry = if index == 3 or ability.Duration then 1 + (tempo or 0) else 1
 	local least = if index == 3 then GameConfig.Ultimate.Least else (ability.Duration or 0) + 1
 	return math.max(ability.Every * (1 - (if index == 3 then bonus.ultimate else bonus.cast)) * (1 - (cooldown or 0)) / hurry, least)
@@ -528,7 +705,7 @@ function Formulas.abilityOrder(id)
 		end
 	end
 	table.sort(order, function(a, b)
-		local first, second = GameConfig.AbilityLevels[a], GameConfig.AbilityLevels[b]
+		local first, second = Formulas.abilityLevel(id, a), Formulas.abilityLevel(id, b)
 		return if first == second then a < b else first < second
 	end)
 	return order
@@ -585,65 +762,68 @@ end
 -- Built from the numbers, so what the menus promise is always what the server does. every is the wait with bonuses.
 function Formulas.abilityText(ability, every)
 	local power = math.floor((ability.Power or 0) * 100 + 0.5)
-	local wait = ability.Every and string.format("Every %ss: ", (string.format("%.1f", every or ability.Every):gsub("%.0$", "")))
+	local wait = ability.Every and string.format("Every %ss, ", (string.format("%.1f", every or ability.Every):gsub("%.0$", "")))
 	if ability.Kind == "Ultimate" then
-		return wait .. (if ability.Freezes then string.format("freezes the arena for %d%%, then ", ability.CutPower * 100 + 0.5) elseif ability.Cuts then string.format("%d cuts of %d%%, then ", ability.Cuts, ability.CutPower * 100 + 0.5) else "") .. string.format("%d%% damage to every enemy in the arena", power)
-			.. (if ability.WavePower == ability.Power and ability.Waves then string.format(" every %gs, %d times", ability.Gap, ability.Waves + 1) elseif ability.Waves then string.format(", then %d x %d%% to %s", ability.Waves, ability.WavePower * 100 + 0.5, if ability.Lingers then "all of them" else "survivors") else "")
-			.. (if ability.Suns then string.format(", then %d small suns of %d%% at the enemy you click", ability.Suns, ability.SunPower * 100 + 0.5) else "")
-			.. (if ability.Haste then string.format(". Your group gains +%d%% attack speed, +%d%% attack and +%d%% combat speed for %ds", ability.Haste * 100 + 0.5, ability.Might * 100 + 0.5, ability.Tempo * 100 + 0.5, ability.BuffTime) else "")
+		return wait .. (if ability.Freezes then string.format("freezes all enemies for %d%% damage, then ", ability.CutPower * 100 + 0.5) elseif ability.Cuts then string.format("slashes all enemies %d times for %d%% damage each, then ", ability.Cuts, ability.CutPower * 100 + 0.5) else "") .. string.format("deals %d%% damage to all enemies", power)
+			.. (if ability.WavePower == ability.Power and ability.Waves then string.format(" every %gs, %d times", ability.Gap, ability.Waves + 1) elseif ability.Waves then string.format(", then hits %s %d more times for %d%% damage each", if ability.Lingers then "them" else "survivors", ability.Waves, ability.WavePower * 100 + 0.5) else "")
+			.. (if ability.Suns then string.format(", then launches %d suns for %d%% damage each, prioritizing your target", ability.Suns, ability.SunPower * 100 + 0.5) else "")
+			.. (if ability.Haste then string.format(". Your group gains %d%% attack speed, %d%% attack and %d%% combat speed for %ds", ability.Haste * 100 + 0.5, ability.Might * 100 + 0.5, ability.Tempo * 100 + 0.5, ability.BuffTime) else "")
 	elseif ability.Kind == "Bond" then
-		return string.format("Each of its stars gives your whole team +%d%% %s", power, Formulas.statName(ability.Stat))
+		return string.format("Your team gains %d%% %s per star", power, Formulas.statName(ability.Stat))
 	elseif ability.Kind == "Mark" then
-		return string.format("Enemies its abilities hit %s for %ds. +%d%% for each star", Formulas.markText(ability, ability.Power), GameConfig.Wounds.ExposeSeconds, ability.Star * 100 + 0.5)
+		return string.format("Abilities %s for %ds. +%d%% per star", Formulas.markText(ability, ability.Power), GameConfig.Wounds.ExposeSeconds, ability.Star * 100 + 0.5)
 	elseif ability.Kind == "Inflict" then
-		return string.format("Its abilities %s for %d%% of its attack over %ds. Stars add to it", GameConfig.Wounds.Kinds[ability.Wound].Text, power, GameConfig.Wounds.Seconds)
+		return string.format("Abilities %s, dealing %d%% of attack over %ds. Increases with stars", GameConfig.Wounds.Kinds[ability.Wound].Text, power, GameConfig.Wounds.Seconds)
 	elseif ability.Kind == "Soldiers" then
-		return string.format("+%d%% crit chance. Every critical attack calls a Sand Soldier that strikes once for %d%%. Normal attacks deal %d%%", ability.Crit * 100 + 0.5, power, ability.Basic * 100 + 0.5)
+		return string.format("+%d%% crit chance. Critical hits summon a Sand Soldier that deals %d%% damage. Normal attacks deal %d%% damage", ability.Crit * 100 + 0.5, power, ability.Basic * 100 + 0.5)
 	elseif ability.Kind == "Gauge" then
-		return string.format("Attacks fill his Blood Rage. When full, it bursts for %d%% damage to %d enemies", power, ability.Targets + 1)
+		return string.format("Attacks build %s. At full, the next attack deals %d%% damage to %d enemies", ability.Keyword, power, ability.Targets + 1)
 	elseif ability.Kind == "Heat" then
-		return string.format("Each of her hits adds Heat to an enemy. At %d Heat it explodes for %d%% damage to %d enemies", ability.Full, power, ability.Targets + 1)
+		return string.format(if ability.Keyword == "Heat" then "Hits build Heat. At %d Heat, the enemy explodes for %d%% damage to %d enemies" else "Hits build " .. ability.Keyword .. ". At %d petals, it bursts for %d%% damage to %d enemies", ability.Full, power, ability.Targets + 1)
 	elseif ability.Kind == "Souls" then
-		return string.format("Each enemy your team defeats leaves her a Soul, up to %d. Her next big ability uses them all: +%d%% damage for each", ability.Most, power)
+		return string.format("Gain a Soul for each enemy your team kills, up to %d. The next big ability consumes them for +%d%% damage each", ability.Most, power)
 	elseif ability.Kind == "Rhythm" then
-		return string.format("Each attack on the same enemy builds Rhythm: +%d%% attack speed, up to +%d%%. A new enemy starts it over", power, ability.Most * power)
+		return string.format("Attacks on the same enemy build Rhythm, granting %d%% attack speed each, up to %d%%", power, ability.Most * power)
 	elseif ability.Kind == "Threads" then
-		return string.format("Enemies her abilities hit are Threaded for %ds: %d%% of the damage one takes is shared among the others", ability.Duration, power)
+		return string.format("Abilities leave enemies Threaded for %ds, sharing %d%% of the damage they take", ability.Duration, power)
 	elseif ability.Kind == "Hunt" then
-		return string.format("Dread Howl makes its target Prey for %ds: your whole team attacks it, and it takes +%d%% damage", ability.Duration, power)
+		return string.format("Dread Howl turns its target into Prey for %ds, making it take %d%% more damage", ability.Duration, power)
 	elseif ability.Kind == "Shatter" then
-		return string.format("The next critical hit on an enemy she has Frozen makes it Shatter for %d%% of her damage", power)
+		return string.format("Critical hits Shatter Frozen enemies for %d%% damage", power)
 	elseif ability.Kind == "Stars" then
-		return string.format("Her abilities add stars to an enemy's Constellation, up to %d. Each hit by another hero uses one up for %d%% of her damage", ability.Most, power)
+		return string.format("Abilities add up to %d stars to an enemy's Constellation. Hits from other heroes consume a star to deal %d%% damage", ability.Most, power)
 	elseif ability.Kind == "Orders" then
-		return string.format("Broadside gives your strongest other hero an Order: their next big ability deals +%d%% damage", power)
+		return string.format("Broadside gives your strongest other hero an Order, granting %d%% more damage on their next big ability", power)
 	elseif ability.Kind == "Cull" then
-		return string.format("Enemies he leaves below %d%% health are Culled at once. Bosses are not", ability.Below * 100 + 0.5)
+		return string.format("Enemies hit below %d%% health are Culled", ability.Below * 100 + 0.5)
 	elseif ability.Kind == "Spread" then
-		return string.format("Her Ignite Spreads from one enemy to the nearest, up to %d times in a row", ability.Hops)
+		return string.format("Ignite Spreads to a nearby enemy, up to %d times", ability.Hops)
 	elseif ability.Kind == "Cast" then
-		return wait .. string.format("%d%% damage to %d enemies", power, ability.Targets + 1) .. (if ability.Waves then string.format(", up to %d times while they stand", ability.Waves) else "")
+		return wait .. string.format("deals %d%% damage to %d enemies", power, ability.Targets + 1) .. (if ability.Waves then string.format(", repeating up to %d times", ability.Waves) else "")
 	elseif ability.Kind == "Prison" then
 		local state = if ability.Pull then "pulled into Stasis" elseif ability.Keyword then "held in " .. ability.Keyword elseif ability.Break then "Frozen" else "Bound"
-		local text = string.format("up to %d enemies are %s for %gs and take %d%%", ability.Targets + 1, state, ability.Duration, power)
+		local text = string.format("up to %d enemies are %s for %gs, taking %d%% damage", ability.Targets + 1, state, ability.Duration, power)
 		if ability.Burn then
-			text ..= string.format(". %d%% a second to everyone inside", ability.Burn / ability.Tick * 100 + 0.5)
+			text ..= string.format(" plus %d%% per second", ability.Burn / ability.Tick * 100 + 0.5)
 		end
-		return wait .. text .. (if ability.Break then string.format(". Then it shatters for %d%%", ability.Break * 100 + 0.5) else "")
+		return wait .. text .. (if ability.Break then string.format(", then %d%% when it ends", ability.Break * 100 + 0.5) else "")
 	elseif ability.Kind == "Flicker" then
-		return wait .. string.format("blinks %s for %d strikes of %d%%", if ability.Anywhere then "to enemies all over the arena" else "between enemies", ability.Strikes, power) .. ". Stays on the enemy you click until it falls"
+		return wait .. string.format("strikes %s %d times for %d%% damage each, prioritizing your target", if ability.Anywhere then "enemies across the arena" else "nearby enemies", ability.Strikes, power)
 	elseif ability.Kind == "Storm" then
-		return wait .. string.format("%d%% to everything near, %d times in %ds", power, math.floor(ability.Duration / ability.Tick + 0.5), ability.Duration) .. (if ability.Anywhere then ", blinking all over the arena, or on the enemy you click until it falls" else "")
+		return wait .. string.format("hits nearby enemies %d times over %ds for %d%% damage each", math.floor(ability.Duration / ability.Tick + 0.5), ability.Duration, power) .. (if ability.Anywhere then ", blinking across the arena and prioritizing your target" else "")
 	elseif ability.Kind == "Buff" then
-		return wait .. string.format("for %ds, +%d%% own damage, +%d%% for the group", ability.Duration, ability.Self * 100 + 0.5, power)
+		if ability.Haste then
+			return wait .. string.format("grants your group %d%% attack, %d%% attack speed and %d%% crit damage for %ds", power, ability.Haste * 100 + 0.5, ability.CritDamage * 100 + 0.5, ability.Duration)
+		end
+		return wait .. string.format("gains %d%% more damage and grants the group %d%% more damage for %ds", ability.Self * 100 + 0.5, power, ability.Duration)
 	elseif ability.Kind == "Echo" then
-		return string.format("The summoned spirit strikes with every attack for %d%% damage", power)
+		return string.format("A spirit joins each attack, dealing %d%% damage", power)
 	elseif ability.Kind == "Blessing" then
-		return string.format("Every hero in your group deals %d%% more damage", power)
+		return string.format("Your group deals %d%% more damage", power) .. (if ability.Held then string.format(". Enemies in %s suffer a %d%% Exposed debuff", ability.Keyword, ability.Held * 100 + 0.5) else "")
 	elseif ability.Kind == "Chain" then
-		return string.format("Attacks jump to %d more enemies for %d%% damage", ability.Targets, power)
+		return string.format("Attacks chain to %d more enemies for %d%% damage", ability.Targets, power)
 	end
-	return string.format("Attacks also hit %d enemies nearby for %d%% damage", ability.Targets, power)
+	return string.format("Attacks hit %d more enemies for %d%% damage", ability.Targets, power)
 end
 
 -- The enemies an ability hits besides its target. others is a list of tables with a position in at.
@@ -713,66 +893,22 @@ function Formulas.evolution(id, owned)
 	return cost, cost and Formulas.nextRarity(rarity)
 end
 
--- Artifacts ---------------------------------------------------------------------------------------------
+-- Outfit pieces -----------------------------------------------------------------------------------------
 
-local artifacts, artifactSlots = {}, {}
-for _, artifact in GameConfig.Artifacts do
-	artifacts[artifact.Id] = artifact
+local accessories, sets = {}, {} -- sets is [set id] = { set, pieces }
+for _, set in GameConfig.Sets do
+	sets[set.Id] = { set = set, pieces = {} }
 end
-for _, slot in GameConfig.ArtifactSlots do
-	artifactSlots[slot.Name] = slot
-end
-
-function Formulas.getArtifact(id)
-	return artifacts[id]
-end
-
-function Formulas.getArtifactSlot(name)
-	return artifactSlots[name]
-end
-
-function Formulas.artifactValue(id)
-	return artifactSlots[artifacts[id].Slot].Values[artifacts[id].Rarity]
-end
-
-function Formulas.artifactText(id)
-	return string.format("+%d%% %s", Formulas.artifactValue(id) * 100 + 0.5, artifactSlots[artifacts[id].Slot].Text)
-end
-
--- What the worn artifacts add to one stat, as a share.
-function Formulas.artifactBonus(data, stat)
-	local total = 0
-	for _, id in data.artifacts and data.artifacts.worn or {} do
-		if artifactSlots[artifacts[id].Slot].Stat == stat then
-			total += Formulas.artifactValue(id)
-		end
-	end
-	return total
-end
-
--- The artifact each slot shows, as { [slot name] = id }. It is the worn one unless the player chose another look.
-function Formulas.artifactLooks(data)
-	local shown = {}
-	local mine = data.artifacts
-	for _, slot in GameConfig.ArtifactSlots do
-		local look = mine.look[slot.Name] or mine.worn[slot.Name]
-		if mine.show and look and look ~= "None" then
-			shown[slot.Name] = look
-		end
-	end
-	return shown
-end
-
--- Accessories -------------------------------------------------------------------------------------------
-
-local accessories, chestShares = {}, 0
 for _, accessory in GameConfig.Accessories do
 	accessories[accessory.Id] = accessory
-	chestShares += GameConfig.Chests.Odds[accessory.Rarity]
+	if accessory.Set then
+		table.insert(sets[accessory.Set].pieces, accessory)
+	end
 end
 
+-- Nil for an unknown piece, and for one whose meshes are not in the place.
 function Formulas.getAccessory(id)
-	return accessories[id]
+	return if accessories[id] and OutfitLibrary.ready(id) then accessories[id] else nil
 end
 
 -- Every accessory, the rarest first and in the order of the config within a rarity.
@@ -782,7 +918,18 @@ table.sort(byRarity, function(a, b)
 	return if first == second then table.find(GameConfig.Accessories, a) < table.find(GameConfig.Accessories, b) else first > second
 end)
 function Formulas.accessoriesByRarity()
-	return byRarity
+	local ready = {}
+	for _, accessory in byRarity do
+		if OutfitLibrary.ready(accessory.Id) then
+			table.insert(ready, accessory)
+		end
+	end
+	return ready
+end
+
+-- The dust a player can spend on outfit pieces: what they found and what they bought.
+function Formulas.outfitDust(data)
+	return data.dust + data.boughtDust
 end
 
 -- What one costs in dust.
@@ -790,43 +937,128 @@ function Formulas.accessoryPrice(id)
 	return GameConfig.Chests.Price[accessories[id].Rarity]
 end
 
+-- Whether a piece is one of those that drop more rarely: hairstyles and the clothes that are drawn as meshes, like all in sets.
+function Formulas.isSpecialPiece(accessory)
+	return OutfitLibrary.meshes(accessory.Id) ~= nil
+end
+
+-- Pieces from a season pass are not sold and not found.
+local function chestShare(accessory)
+	return if accessory.Season then 0 else GameConfig.Chests.Odds[accessory.Rarity] * (if Formulas.isSpecialPiece(accessory) then GameConfig.Chests.SetShare else 1)
+end
+
+local function chestShares()
+	local total = 0
+	for _, accessory in Formulas.accessoriesByRarity() do
+		total += chestShare(accessory)
+	end
+	return total
+end
+
 -- The percent chance of one accessory in a chest.
 function Formulas.accessoryChance(id)
-	return GameConfig.Chests.Odds[accessories[id].Rarity] / chestShares * 100
+	return chestShare(accessories[id]) / chestShares() * 100
 end
 
 -- roll is a number in [0, 100).
 function Formulas.pickAccessory(roll)
-	local total = 0
+	local all, total, last = chestShares(), 0, nil
 	for _, accessory in GameConfig.Accessories do
-		total += Formulas.accessoryChance(accessory.Id)
-		if roll < total then
-			return accessory.Id
-		end
-	end
-	return GameConfig.Accessories[1].Id
-end
-
--- Whether an artifact's look is turned on in the place of this accessory slot.
-function Formulas.lookCovers(data, slot)
-	local look = slot.Replaces and data.artifacts.look[slot.Replaces]
-	return data.artifacts.show and type(look) == "string" and look ~= "None"
-end
-
--- Everything that shows on the character, as { [slot name] = id }: the artifacts, with the accessories over
--- them. An artifact picked with its Look button goes over the accessory in its place until the look is turned off.
-function Formulas.looks(data)
-	local shown = Formulas.artifactLooks(data)
-	for _, slot in GameConfig.AccessorySlots do
-		local id = data.accessories and data.accessories.worn[slot.Name]
-		if id and accessories[id] and not Formulas.lookCovers(data, slot) then
-			shown[slot.Name] = id
-			if slot.Replaces then
-				shown[slot.Replaces] = nil
+		if not accessory.Season and OutfitLibrary.ready(accessory.Id) then
+			total += chestShare(accessory) / all * 100
+			last = accessory.Id
+			if roll < total then
+				break
 			end
 		end
 	end
+	return last
+end
+
+-- An outfit set and a list of its pieces. Nil for an unknown one, and for one whose meshes are not in the place.
+function Formulas.getSet(id)
+	local entry = sets[id]
+	for _, piece in if entry then entry.pieces else {} do
+		if not OutfitLibrary.ready(piece.Id) then
+			return nil
+		end
+	end
+	if entry then
+		return entry.set, entry.pieces
+	end
+	return nil
+end
+
+-- What the rest of a set costs in dust, what the same pieces cost one by one, and how many of them the player has.
+function Formulas.setPrice(data, id)
+	local set, pieces = Formulas.getSet(id)
+	local all, missing, owned = 0, 0, 0
+	for _, piece in pieces do
+		local price = Formulas.accessoryPrice(piece.Id)
+		all += price
+		if data.accessories.owned[piece.Id] then
+			owned += 1
+		else
+			missing += price
+		end
+	end
+	return math.ceil(set.Dust * missing / all / 10) * 10, missing, owned
+end
+
+-- What shows on the character, as { [slot name] = id }.
+function Formulas.looks(data)
+	local shown = {}
+	for _, slot in GameConfig.AccessorySlots do
+		local id = data.accessories.worn[slot.Name]
+		shown[slot.Name] = if id and Formulas.getAccessory(id) then id else nil
+	end
 	return shown
+end
+
+-- What players read for one of the slots.
+function Formulas.slotLabel(name)
+	for _, slot in GameConfig.AccessorySlots do
+		if slot.Name == name then
+			return slot.Label or name
+		end
+	end
+	return name
+end
+
+-- Upgrades ----------------------------------------------------------------------------------------------
+-- data.upgrades holds how many levels of each the player has bought, as { [id] = level }.
+
+local upgrades = {}
+for _, upgrade in GameConfig.Upgrades do
+	upgrades[upgrade.Id] = upgrade
+end
+
+function Formulas.getUpgrade(id)
+	return upgrades[id]
+end
+
+-- What an upgrade gives at a level, or at the player's own when it is left out.
+function Formulas.upgrade(data, id, level)
+	level = level or data.upgrades[id] or 0
+	return if level == 0 then upgrades[id].Start else upgrades[id].Levels[level].Value
+end
+
+-- Whether the player has come far enough for a step of an upgrade, a slot or a pet that is sold for cash.
+function Formulas.reachedZone(data, step)
+	return data.best >= step.Zone
+end
+
+-- How close the player has to be to money to pick it up themselves, in studs.
+function Formulas.pickupRadius(data)
+	return GameConfig.WalkPickupRadius * (1 + Formulas.upgrade(data, "pickup"))
+end
+
+-- Golden tickets for beating the boss of a zone. data is the player's: a boss they have beaten before gives fewer.
+function Formulas.bossTickets(zone, data)
+	if data.beaten[tostring(zone)] then
+		return GameConfig.BossTickets.Again
+	end
+	return GameConfig.BossTickets.PerTier * Formulas.tierFor(zone)
 end
 
 -- Shop --------------------------------------------------------------------------------------------------
@@ -858,6 +1090,37 @@ function Formulas.petTotals(ids)
 		end
 	end
 	return total
+end
+
+-- How much such a list multiplies a hero's damage, at the very most.
+local HITS = { "Might", "Haste", "Tempo", "Focus" }
+function Formulas.petDamage(total)
+	local times = 1
+	for _, stat in HITS do
+		times *= 1 + (total[stat] or 0)
+	end
+	return times
+end
+
+-- The same list with everything that adds damage lowered by one share, so that it stays within MostPetDamage.
+function Formulas.limitPets(total)
+	local limited = table.clone(total)
+	if Formulas.petDamage(total) <= GameConfig.MostPetDamage then
+		return limited
+	end
+	local low, high = 0, 1
+	for _ = 1, 30 do
+		local share = (low + high) / 2
+		for _, stat in HITS do
+			limited[stat] = (total[stat] or 0) * share
+		end
+		if Formulas.petDamage(limited) > GameConfig.MostPetDamage then
+			high = share
+		else
+			low = share
+		end
+	end
+	return limited
 end
 
 -- Such a list in words, the damage first.
@@ -915,6 +1178,12 @@ function Formulas.vacWants(vac, offset, heading)
 	return offset.Unit:Dot(heading.Unit) < 0.3
 end
 
+-- How fast fights run for the game speed this player picked, where 1 is full speed.
+function Formulas.pace(data)
+	local speed = data.settings.speed
+	return GameConfig.Speed.Base * (if table.find(GameConfig.Speed.Choices, speed) then speed else 1)
+end
+
 -- Seconds a boss fight may last for this player.
 function Formulas.bossTime(data)
 	local extra = 0
@@ -943,6 +1212,52 @@ end
 function Formulas.today()
 	local now = math.floor(workspace:GetServerTimeNow())
 	return now // 86400, 86400 - now % 86400
+end
+
+-- Season pass --------------------------------------------------------------------------------------------
+-- data.season is { id, points, free, pass = up to which tier each row was collected, bought, day, base, done }. base holds the counters as
+-- they were when the day began, and done the missions of that day that are finished.
+
+-- The season that runs, and how many seconds are left of it. 0 means that it is over.
+function Formulas.season()
+	local season = GameConfig.Seasons[#GameConfig.Seasons]
+	return season, math.max(season.Ends - math.floor(workspace:GetServerTimeNow()), 0)
+end
+
+-- The tier someone has reached, and their points towards the next one.
+function Formulas.seasonTier(season, points)
+	local tier = math.min(points // season.TierPoints, #season.Rewards)
+	return tier, points - tier * season.TierPoints
+end
+
+-- The rewards that wait to be collected, as a list of { tier, row = "Free" or "Pass", reward }.
+function Formulas.seasonWaiting(season, mine)
+	local waiting = {}
+	local tier = Formulas.seasonTier(season, mine.points)
+	for index, rewards in season.Rewards do
+		if index <= tier and index > mine.free then
+			table.insert(waiting, { tier = index, row = "Free", reward = rewards.Free })
+		end
+		if index <= tier and index > mine.pass and mine.bought then
+			table.insert(waiting, { tier = index, row = "Pass", reward = rewards.Pass })
+		end
+	end
+	return waiting
+end
+
+-- The missions of a day. The first in the list always comes, and the others take turns.
+function Formulas.missions(day)
+	local list = GameConfig.Missions.List
+	local result = { list[1] }
+	for index = 1, GameConfig.Missions.Count - 1 do
+		table.insert(result, list[2 + (day * (GameConfig.Missions.Count - 1) + index) % (#list - 1)])
+	end
+	return result
+end
+
+-- How far a mission of today is.
+function Formulas.missionProgress(data, mission)
+	return math.clamp((data.stats[mission.Stat] or 0) - (data.season.base[mission.Stat] or 0), 0, mission.Need)
 end
 
 -- Strength ----------------------------------------------------------------------------------------------
@@ -980,6 +1295,15 @@ function Formulas.nextLevelBonus(level)
 	return number * every, string.format("+%d%% %s", amount * 100 + 0.5, Formulas.statName(stat))
 end
 
+-- How much more damage a companion makes enemies take for as long as it holds them in place.
+function Formulas.heldPower(id, level, dupes)
+	local blessing, total = Formulas.learned(id, "Blessing", level), 0
+	for _, power in Formulas.starPowers(id, dupes, "Held") do
+		total += power.Power
+	end
+	return total + (if blessing and blessing.Held then blessing.Held else 0)
+end
+
 -- owned is { level = training level, dupes = extra copies, evolved = times evolved, gear = { [slot name] = gear id } }
 -- data is the player's data or the state sent to the menus: its level, perks and team matter here.
 -- dps is against a single enemy, so it counts casts and ultimates but not the extra enemies that abilities hit.
@@ -991,7 +1315,12 @@ function Formulas.companionStats(id, owned, data)
 	end
 	local base, own = GameConfig.BaseStats, Formulas.levelBonuses(data.level)
 	local tempo, bond = Formulas.petBonus(data, "Tempo"), Formulas.bonds(data)
-	local soldiers = Formulas.trait(id, "Soldiers")
+	local soldiers = Formulas.trait(id, "Soldiers", owned.dupes)
+	for _, power in Formulas.starPowers(id, owned.dupes, "Own") do
+		for stat, share in power.Stats do
+			bonus[stat] += share
+		end
+	end
 	local ownCrit = math.min(1, base.Crit + bonus.Crit + own.Crit + (if soldiers then soldiers.Crit else 0))
 	local star = GameConfig.Stars[Formulas.stars(owned.dupes)]
 	local milestones = Formulas.milestones(id, owned.level)
@@ -1003,12 +1332,11 @@ function Formulas.companionStats(id, owned, data)
 			* (1 + GameConfig.DamagePerPlayerLevel * (data.level - 1))
 			* own.Attack
 			* Formulas.perk(data, "might")
-			* (1 + Formulas.artifactBonus(data, "Might"))
 			* (1 + Formulas.petBonus(data, "Might"))
 			* (1 + teamBonus(data))
 			* (1 + bond.Attack)
 			* (1 + bonus.Attack),
-		speed = base.Speed * (1 + bonus.Speed) * (1 + Formulas.perk(data, "haste")) * (1 + Formulas.artifactBonus(data, "Haste")) * (1 + Formulas.petBonus(data, "Haste")) * (1 + own.Speed) * (1 + bond.Speed) * (1 + tempo),
+		speed = base.Speed * (1 + bonus.Speed) * (1 + Formulas.perk(data, "haste")) * (1 + Formulas.petBonus(data, "Haste")) * (1 + own.Speed) * (1 + bond.Speed) * (1 + tempo),
 		tempo = tempo,
 		crit = math.min(1, ownCrit + bond.Crit),
 		ownCrit = ownCrit, -- without the help of others
@@ -1021,14 +1349,33 @@ function Formulas.companionStats(id, owned, data)
 	stats.power = power
 	local big, often = 0, math.huge
 	local boost = 1
-	local souls, rhythm, heat, shatter = Formulas.trait(id, "Souls"), Formulas.trait(id, "Rhythm"), Formulas.trait(id, "Heat"), Formulas.trait(id, "Shatter")
-	local hunt, written = Formulas.trait(id, "Hunt"), if #(data.equipped or {}) > 1 then Formulas.trait(id, "Stars") else nil
+	local function trait(kind)
+		return Formulas.trait(id, kind, owned.dupes)
+	end
+	local souls, rhythm, heat, shatter = trait("Souls"), trait("Rhythm"), trait("Heat"), trait("Shatter")
+	local hunt, written = trait("Hunt"), if #(data.equipped or {}) > 1 then trait("Stars") else nil
+	local twice, stunned = Formulas.starPowers(id, owned.dupes, "Twice")[1], Formulas.heldPower(id, owned.level, owned.dupes)
+	local heldFor, rallied = 0, 0 -- how much of the time it holds an enemy, and what its rallies add to its damage
 	local pace = stats.speed * (if rhythm then 1 + rhythm.Most * rhythm.Power else 1) -- against one enemy it finds its full rhythm
 	local reaping = if souls then 1 + souls.Most * souls.Power / 2 else 1 -- half of the souls, most of the time
-	for index, ability in Formulas.timed(id, owned.level) do
+	local critGift = 0
+	local function rally(index, every)
+		for _, power in Formulas.starPowers(id, owned.dupes, "Rally") do
+			if power.Of == index then
+				local share = math.min(power.Duration / every, 1)
+				rallied += ((power.Attack or 0) + (power.Haste or 0)) * share
+				critGift += (power.CritDamage or 0) * share
+			end
+		end
+	end
+	for index, ability in Formulas.timed(id, owned.level, owned.dupes) do
 		-- Attack speed does not hurry the ones that last.
-		local every = Formulas.every(id, index, owned.level, stats.cooldown, stats.tempo)
-		local again = if index == 2 and signature and signature.Kind == "Encore" then 1 + signature.Power else 1
+		local every = Formulas.every(id, index, owned.level, stats.cooldown, stats.tempo, owned.dupes)
+		local again = 1 + (if index == 2 and signature and signature.Kind == "Encore" then signature.Power else 0) + (if twice and twice.Of == index then twice.Power else 0)
+		rally(index, every)
+		if ability.Kind == "Prison" then
+			heldFor = math.min(heldFor + ability.Duration / every, 1)
+		end
 		local lasts = if ability.Duration then pace else 1
 		big += Formulas.fullPower(ability) * again * reaping / every / lasts
 		if ability.Kind == "Cast" then
@@ -1041,15 +1388,20 @@ function Formulas.companionStats(id, owned, data)
 			often = math.min(often, every)
 		end
 		if ability.Kind == "Buff" then
-			boost += (ability.Self + ability.Power) * ability.Duration / every
+			boost += (if ability.Haste then ability.Self + ability.Haste else ability.Self + ability.Power) * ability.Duration / every
+			critGift += (ability.CritDamage or 0) * ability.Duration / every
 		end
 	end
-	local echo, ultimate = Formulas.learned(id, "Echo", owned.level), Formulas.ability(id, 3, owned.level)
-	local gauge = Formulas.trait(id, "Gauge")
+	local echo, ultimate = Formulas.learned(id, "Echo", owned.level), Formulas.ability(id, 3, owned.level, owned.dupes)
+	local gauge, gaugeIndex = trait("Gauge")
+	if gauge then
+		rally(gaugeIndex, 1 / gauge.Fill / pace)
+	end
+	boost += rallied
 	big += (if echo then echo.Power else 0) + (if gauge then gauge.Fill * gauge.Power else 0) + (if heat then heat.Power / heat.Full else 0)
 	local kind = signature and signature.Kind
 	local each = (if soldiers then soldiers.Basic else 1) + big * power.ability + (if kind == "Echo" then signature.Power else 0)
-	local wait = if ultimate then Formulas.every(id, 3, owned.level, stats.cooldown, stats.tempo) else math.huge
+	local wait = if ultimate then Formulas.every(id, 3, owned.level, stats.cooldown, stats.tempo, owned.dupes) else math.huge
 	local perSecond = each * pace + (if ultimate then Formulas.ultimatePower(ultimate) * reaping * power.ability / wait else 0)
 	boost += (if kind == "Rally" and ultimate then signature.Power * signature.Duration / wait else 0) + (if ultimate and ultimate.Might then ultimate.Might * ultimate.BuffTime / wait else 0)
 	local wounds = GameConfig.Wounds
@@ -1057,10 +1409,22 @@ function Formulas.companionStats(id, owned, data)
 	-- Its own mark on the enemy, for as much of the time as it lasts.
 	local marked = math.min(wounds.ExposeSeconds / often, 1)
 	local crit = math.min(1, stats.crit + (if power.mark and power.mark.stat == "Crit" then power.mark.share * marked else 0))
-	local critDamage = stats.critDamage + (if power.mark and power.mark.stat == "CritDamage" then power.mark.share * marked else 0)
+	for _, debuff in power.debuffs do
+		if debuff.Stat == "Crit" then
+			crit = math.min(1, crit + debuff.Power * marked)
+		else
+			critGift += debuff.Power * marked
+		end
+	end
+	local execute = 1
+	for _, rule in power.executes do
+		execute *= 1 + rule.Below * rule.Power
+	end
+	local critDamage = stats.critDamage + critGift + (if power.mark and power.mark.stat == "CritDamage" then power.mark.share * marked else 0)
 	stats.dps = stats.attack * (perSecond * (1 + crit * critDamage) + (if soldiers then stats.speed * crit * soldiers.Power * power.ability else 0) + power.wound / wounds.Seconds * hurting) * boost
 		* (1 + math.min(power.expose + (if hunt then hunt.Power * hunt.Duration / wounds.ExposeSeconds else 0), wounds.MostExposed) * marked)
-		* (if kind == "Execute" then 1 + signature.Below * signature.Power else 1)
+		* (1 + stunned * heldFor)
+		* execute
 	return stats
 end
 
@@ -1079,10 +1443,25 @@ function Formulas.recommendedDps(index)
 	return Formulas.boss(index).health / (GameConfig.Boss.TimeLimit * GameConfig.RecommendedTime)
 end
 
+-- The furthest open zone this team is strong enough for, or the first one.
+function Formulas.recommendedZone(data)
+	local dps = Formulas.teamDps(data)
+	local low, high = 1, data.zone
+	while low < high do -- every zone asks for more than the one before
+		local middle = (low + high + 1) // 2
+		if Formulas.recommendedDps(middle) <= dps then
+			low = middle
+		else
+			high = middle - 1
+		end
+	end
+	return low
+end
+
 -- How much one attack fills a timed ability. Attack speed fills them faster, except those that last for a while.
-function Formulas.chargePerAttack(id, index, level, speed, cooldown, tempo)
+function Formulas.chargePerAttack(id, index, level, speed, cooldown, tempo, dupes)
 	local lasts = Formulas.abilities(id)[index].Duration
-	return 1 / Formulas.every(id, index, level, cooldown, tempo) / (if lasts then speed else 1)
+	return 1 / Formulas.every(id, index, level, cooldown, tempo, dupes) / (if lasts then speed else 1)
 end
 
 function Formulas.companionDps(id, owned, data)
@@ -1302,7 +1681,7 @@ function Formulas.spares(bannerName, data)
 		return result
 	end
 
-	local trial = { level = data.level, perks = data.perks, artifacts = data.artifacts, equipped = data.equipped, gear = data.gear, gearFound = data.gearFound, companions = {} }
+	local trial = { level = data.level, perks = data.perks, equipped = data.equipped, gear = data.gear, gearFound = data.gearFound, companions = {} }
 	for id, owned in data.companions do
 		trial.companions[id] = { level = owned.level, dupes = owned.dupes, evolved = owned.evolved }
 	end
@@ -1375,11 +1754,48 @@ function Formulas.affordLevels(level, wanted, cash)
 	return count, total
 end
 
--- zone is how far this run has come. bannerName is "companion", "gear" or "selector", and picked is the selector's hero.
-function Formulas.rollPrice(tier, zone, bannerName, picked)
+-- Spreads levels over the player's own heroes in the team, always to the lowest one first, so that they end up even. Each
+-- counts for up to wanted levels. Returns { [id] = levels }, how many that is and what they cost together.
+function Formulas.affordTeam(data, wanted, cash)
+	local levels, gains, count, total = {}, {}, 0, 0
+	local most = 0
+	for _, id in data.equipped do
+		if data.companions[id] then -- not a borrowed one
+			levels[id] = data.companions[id].level
+			most += math.min(wanted, GameConfig.Training.MaxPerPress)
+		end
+	end
+	while count < most do
+		local lowest
+		for _, id in data.equipped do
+			if levels[id] and levels[id] < GameConfig.Training.MaxLevel and (not lowest or levels[id] < levels[lowest]) then
+				lowest = id
+			end
+		end
+		local cost = lowest and Formulas.trainCost(levels[lowest])
+		if not cost or total + cost > cash then
+			break
+		end
+		levels[lowest] += 1
+		gains[lowest] = (gains[lowest] or 0) + 1
+		count += 1
+		total += cost
+	end
+	return gains, count, total
+end
+
+-- What the player's Fortune multiplies the price of every roll by. It goes up a little slower than the money does.
+function Formulas.fortunePrice(data)
+	local rules, level = GameConfig.FortuneRolls, data.perks and data.perks.fortune or 0
+	local ahead = level - rules.PerZone * (data.zone - 1)
+	return math.max(Formulas.perkValue("fortune", ahead) / (1 + rules.PerLevel * level), 1)
+end
+
+-- data holds how far this run has come (zone) and the rebirth upgrades (perks). bannerName is "companion", "gear", "christmas" or "selector", and picked is the selector's hero.
+function Formulas.rollPrice(tier, data, bannerName, picked)
 	local entry = GameConfig.Tiers[tier]
-	local share = if bannerName == "gear" then GameConfig.GearPriceShare elseif bannerName == "selector" then GameConfig.Selector.Price[Formulas.getCompanion(picked).Rarity] else 1
-	return math.floor(Formulas.zone(math.max(zone, entry.Zone)).RollPrice * entry.Price * share)
+	local share = if bannerName == "gear" then GameConfig.GearPriceShare elseif bannerName == "christmas" then GameConfig.Christmas.Price elseif bannerName == "selector" then GameConfig.Selector.Price[Formulas.getCompanion(picked).Rarity] else 1
+	return math.floor(Formulas.zone(math.max(data.zone, entry.Zone)).RollPrice * entry.Price * share * Formulas.fortunePrice(data))
 end
 
 function Formulas.bannerItems(bannerName)
@@ -1388,6 +1804,9 @@ end
 
 -- Exact percent chance of one item. This drives both the odds screen and Formulas.pick.
 function Formulas.chance(bannerName, item, tier)
+	if item.Season then
+		return 0
+	end
 	return Formulas.odds(tier, bannerName)[item.Rarity] / banners[bannerName].perRarity[item.Rarity]
 end
 
@@ -1410,7 +1829,7 @@ end
 -- Whether this companion can be picked by someone whose best tier is this one.
 function Formulas.canPick(id, bestTier)
 	local companion = type(id) == "string" and Formulas.getCompanion(id)
-	return companion and companion.Id == id and GameConfig.Selector.Pity[companion.Rarity] ~= nil and Formulas.odds(bestTier)[companion.Rarity] > 0
+	return companion and companion.Id == id and not companion.Season and GameConfig.Selector.Pity[companion.Rarity] ~= nil and Formulas.odds(bestTier)[companion.Rarity] > 0
 end
 
 -- The tier the selector rolls at: the one asked for if the player has opened it, or else the best this run has reached.
@@ -1457,6 +1876,85 @@ function Formulas.tierWith(rarity)
 		end
 	end
 	return nil
+end
+
+-- Layouts -----------------------------------------------------------------------------------------------
+
+-- Every five zones have the five layouts of the arena (src/client/Scenery.luau) in an order of their own.
+local LAYOUTS = 5
+local dealt = {} -- [zone] = layout
+local seed = 2024
+
+-- A number from 1 to most. It is the same list of numbers for everyone, so friends see the same arena.
+local function nextLayout(most)
+	seed = (seed * 16807) % 2147483647
+	return seed % most + 1
+end
+
+-- Which layout a zone has. It is never that of the zone before, nor the one this theme had the last time.
+function Formulas.layout(zone)
+	while #dealt < zone do
+		local order
+		repeat
+			order = {}
+			for index = 1, LAYOUTS do
+				table.insert(order, nextLayout(index), index)
+			end
+			local fits = #dealt == 0 or order[1] ~= dealt[#dealt]
+			for index, layout in order do
+				fits = fits and dealt[#dealt - LAYOUTS + index] ~= layout
+			end
+		until fits
+		table.move(order, 1, LAYOUTS, #dealt + 1, dealt)
+	end
+	return dealt[zone]
+end
+
+-- Christmas banner --------------------------------------------------------------------------------------
+
+-- Whether the Christmas banner is there at a moment (os.time).
+function Formulas.isChristmas(now)
+	local rules = GameConfig.Christmas
+	if rules.On ~= nil then
+		return rules.On
+	end
+	local date = os.date("!*t", now)
+	local today, from, till = date.month * 100 + date.day, rules.From[1] * 100 + rules.From[2], rules.Until[1] * 100 + rules.Until[2]
+	return if from <= till then today >= from and today <= till else today >= from or today <= till
+end
+
+-- The heroes who only come at Christmas.
+function Formulas.christmasHeroes()
+	return seasonal.Christmas
+end
+
+-- Everyone on the Christmas banner, the special ones first.
+function Formulas.christmasItems()
+	local items = table.clone(seasonal.Christmas)
+	table.move(banners.companion.items, 1, #banners.companion.items, #items + 1, items)
+	return items
+end
+
+-- Exact percent chance of one hero on the next roll of the Christmas banner, after count rolls without a special one.
+function Formulas.christmasChance(item, tier, count)
+	local rules = GameConfig.Christmas
+	local special = if (count or 0) + 1 >= rules.Pity then 100 else rules.Odds[tier]
+	if item.Season then
+		return special / #seasonal.Christmas
+	end
+	return Formulas.chance("companion", item, tier) * (100 - special) / 100
+end
+
+-- roll is a number in [0, 100).
+function Formulas.pickChristmas(tier, roll, count)
+	local total, items = 0, Formulas.christmasItems()
+	for _, item in items do
+		total += Formulas.christmasChance(item, tier, count)
+		if roll < total then
+			return item.Id
+		end
+	end
+	return items[#items].Id
 end
 
 local SUFFIXES = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc" }

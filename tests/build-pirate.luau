@@ -3,6 +3,7 @@
 local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
 local Character = require("./character")
+local Figure = require("./figure")
 
 local hex = Character.hex
 local NAVY, NAVY_LIGHT, NAVY_DARK = hex("26345f"), hex("35497f"), hex("1a2342")
@@ -112,7 +113,8 @@ for _, side in { { "ArmR", "ForeR", 1 }, { "ArmL", "ForeL", -1 } } do
 end
 
 -- Head: one bright eye, an eyepatch, and hair that frames the face.
-pirate:add("Head", "Face", 1.24, 1.16, 1.12, 0, 5.24, 0, SKIN)
+Figure.skull(pirate, SKIN)
+Figure.jaw(pirate, SKIN, SKIN_SHADE, 0.6, 0.12, true)
 add("Head", "EyeWhite", 0.3, 0.32, 0.04, 0.29, 5.2, -0.57, CREAM)
 add("Head", "Iris", 0.2, 0.28, 0.04, 0.27, 5.2, -0.585, TEAL)
 add("Head", "Pupil", 0.1, 0.17, 0.04, 0.27, 5.19, -0.6, INK)
@@ -128,8 +130,9 @@ add("Head", "PatchStar", 0.13, 0.13, 0.04, -0.29, 5.19, -0.62, GOLD, { 0, 0, 45 
 add("Head", "Mouth", 0.3, 0.13, 0.04, 0.05, 4.84, -0.565, hex("6a2430"), { 0, 0, 9 })
 add("Head", "Teeth", 0.27, 0.06, 0.04, 0.045, 4.87, -0.575, hex("fbf7ee"), { 0, 0, 9 })
 add("Head", "MouthCorner", 0.1, 0.055, 0.04, 0.23, 4.93, -0.572, hex("b3485a"), { 0, 0, 48 })
-add("Head", "Nose", 0.12, 0.14, 0.1, 0, 5.02, -0.59, SKIN_SHADE)
-both("Head", "Head", "Blush", 0.18, 0.08, 0.03, 0.44, 4.98, -0.565, hex("f2a093"))
+add("Head", "Nose", 0.14, 0.32, 0.15, 0, 5.12, -0.625, SKIN:Lerp(SKIN_SHADE, 0.45), nil, "wedge")
+add("Head", "NoseShade", 0.13, 0.035, 0.12, 0, 4.95, -0.61, SKIN_SHADE)
+both("Head", "Head", "Blush", 0.16, 0.08, 0.03, 0.4, 4.99, -0.565, hex("f2a093"))
 both("Head", "Head", "Earring", 0.08, 0.2, 0.08, 0.66, 4.86, -0.12, GOLD)
 add("Head", "HairCap", 1.4, 0.72, 1.2, 0, 5.62, 0.1, HAIR)
 add("Head", "HairBack", 1.42, 1.3, 0.4, 0, 5.2, 0.6, HAIR_DARK)

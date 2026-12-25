@@ -8,118 +8,184 @@ local Figure = require("./figure")
 local Moves = require("./moves")
 
 local hex = Character.hex
+local Vector3 = roblox.Vector3
 local sin, pi = math.sin, math.pi
 local INK = hex("1d1820")
 local figure, face, calm, with = Figure.new, Figure.face, Figure.calm, Figure.with
 local models = {}
 
--- Hadrik: a wolf man, once a quiet gentleman. Violet-grey fur, rolled shirt sleeves, a torn storm coat and claws of light.
+-- Hugo: a wolf man in a white shirt and a dark tie. A storm coat hangs over his shoulders, a tool holster sits on his thigh,
+-- and claws of light come out of the bands on his wrists.
 do
-	local FUR, FUR_LIGHT, FUR_DARK, PALE = hex("574c70"), hex("8a7ca8"), hex("362f48"), hex("b4a8cc")
-	local SHIRT, SHIRT_SHADE, COAT, COAT_LIGHT, COAT_DARK = hex("ece9f1"), hex("c4bfd0"), hex("4b4956"), hex("65626f"), hex("35333f")
-	local INDIGO, TIE, TROUSERS, LEATHER = hex("5a4be0"), hex("5a2468"), hex("2f2833"), hex("231f27")
-	local STEEL, STEEL_DARK, CLAW, CLAW_LIGHT, BONE = hex("a7a5b4"), hex("615f70"), hex("b36bff"), hex("e4ccff"), hex("efe8d8")
-	local f = figure("Hadrik", {
-		legs = TROUSERS, boots = LEATHER, metal = STEEL_DARK, body = SHIRT, waist = SHIRT_SHADE, sleeve = SHIRT, fore = FUR, hand = FUR_DARK, skin = FUR, shade = FUR_DARK,
+	local FUR, FUR_LIGHT, FUR_DARK, PALE = hex("5d5174"), hex("8778a2"), hex("3d3450"), hex("a99cc0")
+	local SHIRT, SHIRT_SHADE, COAT, COAT_LIGHT, COAT_DARK = hex("f3f1f8"), hex("cdc8dd"), hex("4d4a55"), hex("67636f"), hex("37343f")
+	local INDIGO, TIE, TIE_LIGHT, TROUSERS, CREASE = hex("5b46e6"), hex("4a1a3c"), hex("8a3068"), hex("3e353c"), hex("544951")
+	local BLACK, BLACK_LIGHT, STEEL, CLAW, CLAW_LIGHT, BONE = hex("1c1920"), hex("38333f"), hex("b9b7c6"), hex("b36bff"), hex("e4ccff"), hex("efe8d8")
+	local f = figure("Hugo", {
+		legs = TROUSERS, boots = TROUSERS, metal = BLACK, body = SHIRT, waist = SHIRT, sleeve = SHIRT, fore = FUR, hand = FUR_DARK, skin = FUR, shade = FUR_DARK,
 	}, 1.2)
-	local x = f.arm
+	local x, leg, limb = f.arm, f.leg, f.limb
+	local function shard(joint, name, from, to, wide, thick, color, up)
+		Figure.shard(f, joint, name, Vector3.new(table.unpack(from)), Vector3.new(table.unpack(to)), wide, thick, color, up)
+	end
 	f:joint("Tail1", "Body", 0, 2.9, 0.4)
 	f:joint("Tail2", "Tail1", 0, 2.2, 1.0)
-	-- A long muzzle with a scarred nose. Tired, narrow eyes under a heavy brow.
+	-- A long muzzle and narrow violet eyes under a heavy brow. An old scar runs across the bridge.
 	face(f, {
-		skin = FUR, shade = FUR_DARK, iris = hex("c78bff"), brow = FUR_DARK, eye = { 0.3, 0.17, 0.36, 0.12, 14 }, lid = 0.24, lidColor = FUR_DARK, lash = "thin", pupil = "slit",
-		brows = { 0.46, 0.13, 20, 0.04 }, nose = "small", mouth = "line", mouthWidth = 0.17, lip = INK, chin = { 0.9, 0.14 },
+		skin = FUR, shade = FUR_DARK, iris = hex("a878ff"), brow = FUR_DARK, eye = { 0.3, 0.17, 0.35, 0.16, 13 }, lid = 0.26, lidColor = FUR_DARK, lash = "thin", pupil = "round",
+		brows = { 0.46, 0.13, 19, 0.06 }, nose = "small", mouth = "line", mouthWidth = 0.17, lip = INK, chin = { 0.86, 0.14 }, ears = false,
 	})
-	f:add("Head", "Muzzle1", 0.72, 0.5, 0.5, 0, 5.0, -0.72, FUR_LIGHT)
-	f:add("Head", "Muzzle2", 0.56, 0.38, 0.5, 0, 5.0, -1.06, FUR_LIGHT)
-	f:add("Head", "Bridge", 0.34, 0.2, 0.9, 0, 5.24, -0.84, FUR, { -14, 0, 0 })
-	f:add("Head", "Jaw", 0.48, 0.16, 0.86, 0, 4.7, -0.78, FUR_DARK, { 5, 0, 0 })
-	f:add("Head", "Lip", 0.6, 0.05, 0.84, 0, 4.79, -0.9, INK)
-	f:add("Head", "NoseTip", 0.3, 0.2, 0.16, 0, 5.14, -1.3, INK)
-	f:both("Head", "Head", "Fang", 0.08, 0.2, 0.08, 0.2, 4.72, -1.2, BONE)
-	f:both("Head", "Head", "Cheek", 0.3, 0.62, 0.5, 0.66, 4.92, -0.3, FUR_LIGHT, { 0, 0, 16 })
-	f:both("Head", "Head", "CheekTuft", 0.24, 0.5, 0.36, 0.82, 4.66, -0.16, FUR, { 0, 0, 34 })
-	-- Three pale scars over one eye.
-	for index = 0, 2 do
-		f:add("Head", "Scar", 0.045, 0.5 - index * 0.08, 0.04, -0.22 - index * 0.13, 5.4 - index * 0.03, -0.64, PALE, { 0, 0, -20 })
+	f:add("Head", "Muzzle1", 0.76, 0.5, 0.5, 0, 5.0, -0.72, FUR)
+	f:add("Head", "Muzzle2", 0.6, 0.4, 0.56, 0, 4.98, -1.08, FUR)
+	f:add("Head", "MuzzleTop", 0.4, 0.2, 1.0, 0, 5.24, -0.88, FUR_LIGHT, { -14, 0, 0 })
+	f:add("Head", "Jaw", 0.5, 0.18, 0.92, 0, 4.68, -0.8, FUR_DARK, { 5, 0, 0 })
+	f:add("Head", "Lip", 0.62, 0.045, 0.9, 0, 4.79, -0.92, INK)
+	f:add("Head", "NoseTip", 0.32, 0.2, 0.16, 0, 5.12, -1.36, INK)
+	f:add("Head", "NoseLine", 0.05, 0.2, 0.05, 0, 4.92, -1.37, INK)
+	f:both("Head", "Head", "Fang", 0.07, 0.13, 0.07, 0.21, 4.74, -1.24, BONE)
+	for index, piece in { { -0.44, 5.0, 0.26, 32 }, { 0.0, 5.41, 0.46, 12 }, { 0.12, 5.56, 0.34, 40 } } do
+		f:add("Head", "Scar", piece[3], 0.05, 0.05, piece[1], piece[2], if index == 2 then -0.82 else -0.64, hex("eab6d2"), { if index == 2 then -14 else 0, 0, piece[4] })
 	end
-	-- Tall ears. One is torn, the other wears steel rings.
+	-- A tuft under the chin, and fur that stands out from the cheeks.
+	for _, tuft in { { 0, 0.02, 0.3, 4.24 }, { 0.14, 0.2, 0.24, 4.36 }, { -0.14, -0.2, 0.24, 4.36 } } do
+		shard("Head", "Beard", { tuft[1], 4.64, -0.92 }, { tuft[2], tuft[4], -0.98 }, tuft[3], 0.2, FUR_LIGHT)
+	end
 	for _, side in { 1, -1 } do
-		f:add("Head", "Ear", 0.42, 0.56, 0.24, side * 0.46, 6.18, 0.06, FUR, { 6, 0, side * -10 })
-		f:add("Head", "EarInner", 0.24, 0.5, 0.06, side * 0.46, 6.2, -0.08, hex("9a5cc4"), { 6, 0, side * -10 })
-		f:add("Head", "Ear", 0.32, 0.5, 0.2, side * 0.56, 6.62, 0.1, FUR, { 6, 0, side * -14 })
+		for index, tuft in { { 5.5, 5.36, 1.02, 0.5 }, { 5.1, 4.8, 1.04, 0.5 }, { 4.78, 4.38, 0.9, 0.44 } } do
+			shard("Head", "Cheek", { side * 0.5, tuft[1], -0.26 + index * 0.06 }, { side * tuft[3], tuft[2], -0.06 + index * 0.08 }, tuft[4], 0.4, if index == 2 then FUR_LIGHT else FUR)
+		end
+		-- Tall, narrow ears that lean apart a little.
+		shard("Head", "Ear", { side * 0.44, 5.86, 0.02 }, { side * 0.66, 7.62, 0.16 }, 0.56, 0.24, FUR)
+		shard("Head", "EarInner", { side * 0.44, 6.06, -0.11 }, { side * 0.63, 7.24, 0.0 }, 0.32, 0.06, hex("b06ad0"))
+		shard("Head", "EarFur", { side * 0.34, 6.04, -0.14 }, { side * 0.44, 6.6, -0.12 }, 0.18, 0.05, PALE)
 	end
-	f:add("Head", "EarTip", 0.2, 0.56, 0.16, 0.68, 7.06, 0.16, FUR_DARK, { 8, 0, -16 })
-	f:add("Head", "EarTorn", 0.12, 0.28, 0.14, -0.56, 6.96, 0.14, FUR_DARK, { 8, 0, 30 })
-	for step = 0, 1 do
-		f:add("Head", "EarRing", 0.07, 0.2, 0.28, 0.72, 6.3 + step * 0.24, 0.04, STEEL, { 0, 0, -12 })
+	f:add("Head", "EarRing", 0.07, 0.2, 0.3, 0.74, 6.44, 0.05, STEEL, { 0, 0, -8 })
+	-- A shaggy mane, swept back like hair and falling to the shoulders.
+	f:add("Head", "ManeTop", 1.24, 0.3, 1.16, 0, 5.92, 0.08, FUR)
+	f:add("Head", "ManeBack", 1.36, 1.3, 0.5, 0, 5.3, 0.6, FUR_DARK)
+	for index, tuft in {
+		{ -0.5, 5.94, -0.6, -0.74, 5.46, 0.34 }, { -0.24, 6.02, -0.62, -0.46, 5.58, 0.36 }, { 0.08, 6.06, -0.62, -0.1, 5.6, 0.36 }, { 0.36, 6.0, -0.6, 0.3, 5.62, 0.32 }, { 0.54, 5.94, -0.58, 0.72, 5.5, 0.3 },
+	} do
+		shard("Head", "Fringe", { tuft[1], tuft[2], tuft[3] }, { tuft[4], tuft[5], tuft[3] - 0.08 }, tuft[6], 0.16, if index % 2 == 0 then FUR_LIGHT else FUR)
 	end
-	-- A wild mane that runs down the neck.
-	f:add("Head", "ManeTop", 1.24, 0.34, 1.2, 0, 5.92, 0.1, FUR)
-	f:add("Head", "ManeBack", 1.42, 1.3, 0.5, 0, 5.3, 0.62, FUR_DARK)
-	for index, tuft in { { -0.42, 5.96, -0.5, 0.36, 0.5, -30 }, { -0.1, 6.08, -0.52, 0.36, 0.52, -10 }, { 0.24, 6.04, -0.5, 0.34, 0.5, 18 }, { 0.0, 6.24, -0.1, 0.5, 0.46, 6 }, { -0.16, 6.2, 0.36, 0.5, 0.5, -12 }, { 0.2, 6.1, 0.62, 0.5, 0.5, 14 } } do
-		f:add("Head", "Tuft", tuft[4], tuft[5], 0.34, tuft[1], tuft[2], tuft[3], if index % 2 == 0 then FUR_LIGHT else FUR, { -24, 0, tuft[6] })
+	for index, tuft in { { -0.2, -0.36, -0.34, 6.42 }, { 0.16, -0.36, 0.3, 6.5 }, { 0, 0.0, -0.04, 6.62 }, { -0.22, 0.4, -0.36, 6.44 }, { 0.24, 0.42, 0.42, 6.42 } } do
+		shard("Head", "Crown", { tuft[1], 5.98, tuft[2] }, { tuft[3], tuft[4], tuft[2] + 0.2 }, 0.5, 0.36, if index % 2 == 0 then FUR_LIGHT else FUR)
 	end
-	for _, strand in { { 0, 0.9, 1.3, 0, FUR }, { -0.56, 0.5, 1.1, -16, FUR_LIGHT }, { 0.56, 0.5, 1.1, 16, FUR_LIGHT } } do
-		f:add("Hair1", "Mane", strand[2], strand[3], 0.44, strand[1], 4.9, 0.86, strand[5], { -16, 0, strand[4] })
+	for index, lock in { { -0.48, -0.78, 3.9, 0.56 }, { 0.48, 0.78, 3.9, 0.56 }, { -0.18, -0.26, 3.6, 0.6 }, { 0.2, 0.28, 3.66, 0.6 } } do
+		shard("Hair1", "Mane", { lock[1], 5.2, 0.74 }, { lock[2], lock[3], 1.0 }, lock[4], 0.36, if index > 2 then FUR else FUR_LIGHT)
 	end
-	f:both("Hair2", "Hair2", "Mane", 0.44, 0.9, 0.34, 0.26, 3.9, 1.06, FUR_DARK, { -14, 0, 8 })
-	-- White shirt, open at the neck, with a loose tie and a chest of pale fur.
-	f:add("Chest", "ChestFur", 0.5, 0.5, 0.12, 0, 4.4, -0.48, PALE, { 0, 0, 45 })
-	f:both("Chest", "Chest", "ShirtCollar", 0.42, 0.24, 0.16, 0.34, 4.56, -0.5, SHIRT, { 0, 0, -30 })
-	f:add("Chest", "TieKnot", 0.26, 0.2, 0.14, 0.03, 4.16, -0.58, TIE)
-	f:add("Chest", "Tie", 0.24, 0.72, 0.08, 0.09, 3.74, -0.56, TIE, { 0, 0, 8 })
-	f:add("Chest", "TieTip", 0.18, 0.18, 0.07, 0.14, 3.38, -0.54, TIE, { 0, 0, 53 })
-	f:add("Chest", "TieMark", 0.25, 0.07, 0.09, 0.07, 3.86, -0.565, CLAW, { 0, 0, 34 })
-	-- A belt of old trophies across the chest.
-	f:add("Chest", "Strap", 0.16, 1.7, 0.08, -0.2, 3.94, -0.53, LEATHER, { 0, 0, 40 })
+	for index, tuft in { { -0.34, 5.86, -0.5, 5.0 }, { 0.36, 5.84, 0.52, 4.96 }, { 0, 5.94, 0.04, 5.04 }, { -0.58, 5.6, -0.8, 4.7 }, { 0.58, 5.6, 0.8, 4.7 } } do
+		shard("Head", "BackFur", { tuft[1], tuft[2], 0.78 }, { tuft[3], tuft[4], 0.98 }, 0.6, 0.2, if index % 2 == 0 then FUR_LIGHT else FUR)
+	end
+	-- A small violet flower between his teeth.
+	f:add("Head", "Stem", 0.045, 0.045, 0.5, 0.26, 4.76, -1.32, hex("6f9a5c"), { 0, -34, 0 })
+	for petal = 0, 2 do
+		f:add("Head", "Petal", 0.3, 0.11, 0.05, 0.42, 4.76, -1.54, hex("d9c2ff"), { 0, -34, petal * 60 })
+	end
+	f:add("Head", "FlowerHeart", 0.1, 0.1, 0.08, 0.425, 4.76, -1.55, hex("f2c14e"), { 0, -34, 45 })
+
+	-- A white shirt, open at the neck, that fits a broad chest and hangs out on one side.
+	f:both("Chest", "Chest", "Breast", 0.7, 0.54, 0.16, 0.36, 4.22, -0.48, SHIRT)
+	f:add("Chest", "ChestFur", 0.34, 0.34, 0.1, 0, 4.5, -0.52, PALE, { 0, 0, 45 })
+	f:both("Chest", "Chest", "ShirtCollar", 0.44, 0.24, 0.12, 0.33, 4.62, -0.52, SHIRT, { -10, 0, -32 })
+	f:both("Chest", "Chest", "CollarShade", 0.4, 0.06, 0.1, 0.33, 4.5, -0.52, SHIRT_SHADE, { -10, 0, -32 })
+	f:add("Chest", "ButtonLine", 0.1, 1.2, 0.05, 0, 3.72, -0.42, SHIRT_SHADE)
 	for step = 0, 2 do
-		f:add("Chest", "Trophy", 0.09, 0.28, 0.08, -0.48 + step * 0.26, 4.14 - step * 0.3, -0.6, BONE, { 0, 0, 12 })
+		f:add("Chest", "Button", 0.06, 0.06, 0.04, 0, 3.86 - step * 0.22, -0.46, STEEL)
 	end
-	-- The storm coat: heavy shoulders, torn off at the sleeves, long ragged tails.
-	f:both("Chest", "Chest", "CoatFront", 0.44, 1.34, 0.18, 0.66, 3.9, -0.46, COAT, { 0, 0, -5 })
-	f:both("Chest", "Chest", "CoatLapel", 0.24, 0.8, 0.1, 0.46, 4.2, -0.57, COAT_LIGHT, { 0, 0, -14 })
-	f:both("Chest", "Chest", "CoatTrim", 0.07, 1.34, 0.2, 0.46, 3.8, -0.47, INDIGO, { 0, 0, -5 })
-	f:both("Chest", "Chest", "CoatSide", 0.2, 1.3, 1.0, 0.82, 3.86, 0.02, COAT)
-	f:both("Chest", "Chest", "Shoulder", 0.86, 0.34, 1.06, 1.02, 4.5, 0, COAT_LIGHT, { 0, 0, -14 })
-	f:both("Chest", "Chest", "ShoulderBand", 0.2, 0.37, 1.09, 1.12, 4.49, 0, INDIGO, { 0, 0, -14 })
-	f:both("ArmR", "ArmL", "TornSleeve", 0.72, 0.5, 0.74, x + 0.02, 4.1, 0, COAT)
-	for _, rag in { { 0.2, 0.34, -0.24, 10 }, { 0.22, 0.44, 0.04, -8 }, { 0.2, 0.3, 0.28, 12 } } do
-		f:both("ArmR", "ArmL", "Rag", 0.1, rag[2], rag[1], x + 0.33, 3.78, rag[3], COAT_DARK, { rag[4], 0, 0 })
+	f:add("Body", "ShirtTail", 0.5, 0.36, 0.08, -0.42, 2.96, -0.5, SHIRT, { 4, 0, 10 })
+	-- The tie hangs loose and blows to one side.
+	f:add("Chest", "TieKnot", 0.26, 0.2, 0.14, 0.02, 4.34, -0.62, TIE)
+	Figure.ribbon(f, "Tie", { { 0.02, 4.3, -0.63, 0.2, TIE }, { -0.05, 3.98, -0.66, 0.24, TIE }, { -0.2, 3.66, -0.72, 0.27, TIE_LIGHT }, { -0.44, 3.4, -0.82, 0.3, TIE }, { -0.72, 3.26, -0.9, 0.31, TIE_LIGHT }, { -0.98, 3.04, -0.92, 0.28, TIE } }, 0.05, Figure.BACK, function()
+		return "Chest"
+	end)
+	-- Braces with steel clips.
+	f:both("Chest", "Chest", "Brace", 0.1, 1.44, 0.06, 0.47, 3.92, -0.58, BLACK, { 0, 0, -3 })
+	f:both("Chest", "Chest", "BraceClip", 0.16, 0.12, 0.08, 0.44, 3.3, -0.58, STEEL)
+	f:both("Chest", "Chest", "BraceBack", 0.1, 1.5, 0.05, 0.3, 3.92, 0.48, BLACK, { 0, 0, 14 })
+
+	-- The storm coat hangs from his shoulders. His arms are out of the sleeves, so the right one swings empty at his side.
+	f:add("Chest", "CoatCollar", 1.5, 0.44, 0.26, 0, 4.74, 0.5, COAT_LIGHT, { -14, 0, 0 })
+	f:add("Chest", "CollarTrim", 1.52, 0.08, 0.28, 0, 4.95, 0.55, INDIGO, { -14, 0, 0 })
+	f:both("Chest", "Chest", "Lapel", 0.34, 0.8, 0.12, 0.78, 4.34, -0.57, COAT_LIGHT, { 0, 0, -8 })
+	f:both("Chest", "Chest", "LapelTrim", 0.06, 0.8, 0.14, 0.62, 4.32, -0.575, INDIGO, { 0, 0, -8 })
+	f:both("Chest", "Chest", "CoatShoulder", 0.9, 0.24, 1.12, 1.02, 4.62, 0.04, COAT, { 0, 0, -11 })
+	f:both("Chest", "Chest", "CoatCap", 0.16, 0.56, 1.1, 1.42, 4.34, 0.06, COAT, { 0, 0, 8 })
+	f:both("Chest", "Chest", "Epaulette", 0.6, 0.08, 0.34, 1.02, 4.77, 0, COAT_DARK, { 0, 0, -11 })
+	f:both("Chest", "Chest", "EpauletteEdge", 0.08, 0.1, 0.36, 1.3, 4.72, 0, INDIGO, { 0, 0, -11 })
+	f:both("Chest", "Chest", "EpauletteStud", 0.1, 0.06, 0.1, 0.84, 4.84, 0, STEEL, { 0, 45, -11 })
+	for step = 0, 1 do -- two chevrons on the right shoulder
+		for _, side in { 1, -1 } do
+			f:add("Chest", "Chevron", 0.05, 0.07, 0.26, 1.515, 4.42 - step * 0.13, side * 0.1, INDIGO, { side * 35, 0, 8 })
+		end
 	end
-	f:both("ArmR", "ArmL", "RolledCuff", 0.62, 0.22, 0.64, x, 3.56, 0, SHIRT_SHADE)
-	f:add("Chest", "CoatCollar", 1.3, 0.42, 0.3, 0, 4.72, 0.48, COAT_LIGHT, { -12, 0, 0 })
-	f:both("Chest", "Chest", "Ruff", 0.5, 0.4, 0.6, 0.52, 4.72, 0.06, FUR_LIGHT, { 0, 0, -26 })
-	f:add("Cape1", "CoatBack", 1.66, 1.5, 0.16, 0, 3.62, 0.6, COAT, { -5, 0, 0 })
-	f:add("Cape1", "Vent", 0.1, 1.3, 0.18, 0, 3.5, 0.62, INDIGO, { -5, 0, 0 })
-	f:both("Cape2", "Cape2", "CoatTail", 0.76, 1.9, 0.14, 0.44, 2.04, 0.8, COAT, { -6, 0, 5 })
-	f:both("Cape2", "Cape2", "TailTrim", 0.07, 1.9, 0.17, 0.12, 2.04, 0.8, INDIGO, { -6, 0, 5 })
-	for _, rag in { { 0.2, 0.3, 0.5, 4 }, { 0.5, 0.26, 0.7, -8 }, { 0.8, 0.24, 0.4, 12 } } do
-		f:both("Cape2", "Cape2", "TailRag", rag[2], rag[3], 0.12, rag[1], 1.0, 0.92, COAT_DARK, { -6, 0, rag[4] })
+	f:add("Cape1", "Sleeve", 0.34, 1.1, 0.6, 1.5, 3.62, 0.3, COAT, { -8, 0, 6 })
+	f:add("Cape1", "SleeveLow", 0.36, 0.7, 0.64, 1.58, 2.86, 0.42, COAT, { -10, 0, 5 })
+	f:add("Cape1", "SleeveCuff", 0.4, 0.16, 0.68, 1.61, 2.5, 0.48, INDIGO, { -10, 0, 5 })
+	f:add("Cape1", "SleeveStrap", 0.38, 0.1, 0.64, 1.51, 3.72, 0.29, BLACK, { -8, 0, 6 })
+	f:add("Cape1", "SleeveStrap", 0.38, 0.1, 0.64, 1.54, 3.4, 0.33, BLACK, { -8, 0, 6 })
+	for step = 0, 1 do -- pouches strapped around it
+		f:add("Cape1", "Pouch", 0.2, 0.42, 0.28, 1.77, 3.54, 0.14 + step * 0.32, BLACK, { -8, 0, 6 })
+		f:add("Cape1", "PouchFlap", 0.23, 0.14, 0.3, 1.785, 3.7, 0.12 + step * 0.32, BLACK_LIGHT, { -8, 0, 6 })
 	end
-	f:both("Body", "Body", "CoatHip", 0.16, 1.3, 0.9, 0.86, 2.5, 0.1, COAT, { 0, 0, 9 })
-	-- Belts and trousers with worn knees.
-	f:add("Body", "Belt", 1.44, 0.2, 0.98, 0, 3.14, 0, LEATHER)
-	f:add("Body", "Belt2", 1.46, 0.13, 1.0, 0, 2.92, 0, STEEL_DARK, { 0, 0, -9 })
-	f:add("Body", "Buckle", 0.36, 0.3, 0.1, 0, 3.14, -0.52, STEEL)
-	f:both("ShinR", "ShinL", "Knee", 0.6, 0.3, 0.2, f.leg, 1.62, -0.32, COAT_DARK)
-	f:both("ShinR", "ShinL", "BootTop", 0.8, 0.24, 0.84, f.leg, 1.38, 0, FUR_DARK)
-	f:both("ShinR", "ShinL", "BootBand", 0.78, 0.12, 0.82, f.leg, 0.72, 0, STEEL_DARK)
+	f:add("Cape1", "CoatBack", 1.9, 1.6, 0.16, 0, 3.7, 0.62, COAT, { -5, 0, 0 })
+	f:both("Cape1", "Cape1", "CoatWing", 0.62, 1.56, 0.14, 1.14, 3.66, 0.5, COAT, { -5, -26, 4 })
+	f:add("Cape1", "BackSeam", 0.07, 1.6, 0.18, 0, 3.7, 0.625, COAT_DARK, { -5, 0, 0 })
+	f:add("Cape1", "BackBand", 1.5, 0.12, 0.2, 0, 3.14, 0.67, COAT_DARK, { -5, 0, 0 })
+	f:both("Cape1", "Cape1", "BandStud", 0.12, 0.12, 0.22, 0.56, 3.14, 0.67, STEEL, { -5, 0, 45 })
+	for index, tail in { { 0.5, 0.94, 5, 1.96 }, { -0.5, 0.94, -5, 1.96 }, { 1.24, 0.66, 13, 2.12 }, { -1.24, 0.66, -13, 2.12 } } do
+		f:add("Cape2", "CoatTail", tail[2], 1.8, 0.13, tail[1], tail[4], 0.86 - math.floor(index / 3) * 0.12, COAT, { -9, 0, tail[3] })
+		f:add("Cape2", "TailHem", tail[2] + 0.03, 0.14, 0.16, tail[1] + tail[3] * 0.0145, tail[4] - 0.84, 0.99 - math.floor(index / 3) * 0.12, INDIGO, { -9, 0, tail[3] })
+	end
+	f:both("Cape2", "Cape2", "TailTrim", 0.07, 1.8, 0.16, 0.07, 1.96, 0.87, INDIGO, { -9, 0, 5 })
+
+	-- Belt, creased trousers and polished shoes.
+	f:add("Body", "Belt", 1.44, 0.2, 0.96, 0, 3.16, 0, BLACK)
+	f:add("Body", "Buckle", 0.34, 0.26, 0.1, 0.04, 3.16, -0.5, STEEL)
+	f:add("Body", "BuckleHole", 0.2, 0.13, 0.11, 0.04, 3.16, -0.505, BLACK)
+	f:add("Body", "BeltTip", 0.22, 0.13, 0.08, 0.36, 3.14, -0.5, BLACK_LIGHT, { 0, 0, -12 })
+	f:both("LegR", "LegL", "Crease", 0.05, 1.3, 0.05, leg, 2.16, -0.3 * limb - 0.01, CREASE)
+	f:both("ShinR", "ShinL", "Crease", 0.05, 1.1, 0.05, leg, 0.98, -0.34 * limb - 0.02, CREASE)
+	f:both("ShinR", "ShinL", "TrouserLeg", 0.66 * limb, 1.06, 0.7 * limb, leg, 0.94, 0, TROUSERS)
+	f:both("ShinR", "ShinL", "TrouserHem", 0.7 * limb, 0.14, 0.76 * limb, leg, 0.44, -0.01, CREASE)
+	f:both("ShinR", "ShinL", "Shoe", 0.62 * limb, 0.26, 1.0 * limb, leg, 0.24, -0.18, BLACK)
+	f:both("ShinR", "ShinL", "ShoeToe", 0.5 * limb, 0.2, 0.26, leg, 0.2, -0.2 - 0.56 * limb, BLACK)
+	f:both("ShinR", "ShinL", "ShoeShine", 0.3, 0.03, 0.34, leg, 0.375, -0.56, hex("6d5ba8"))
+	f:both("ShinR", "ShinL", "Laces", 0.26, 0.05, 0.22, leg, 0.38, -0.36, BLACK_LIGHT)
+	f:both("ShinR", "ShinL", "Sole", 0.65 * limb, 0.07, 1.06 * limb, leg, 0.055, -0.2, BLACK_LIGHT)
+	-- The holster on his right thigh, with three spare blades of light.
+	f:add("LegR", "ThighStrap", 0.62 * limb, 0.1, 0.66 * limb, leg, 2.38, 0, BLACK)
+	f:add("LegR", "ThighStrap", 0.62 * limb, 0.1, 0.66 * limb, leg, 1.94, 0, BLACK)
+	f:add("LegR", "HolsterStrap", 0.09, 0.8, 0.12, leg + 0.3, 2.74, -0.1, BLACK)
+	f:add("LegR", "Holster", 0.16, 0.74, 0.6, leg + 0.4, 2.18, 0, BLACK_LIGHT)
+	for step = -1, 1 do
+		f:add("LegR", "Sheath", 0.16, 0.7, 0.17, leg + 0.5, 2.06 - math.abs(step) * 0.05, step * 0.2, BLACK)
+		f:add("LegR", "SheathTop", 0.18, 0.12, 0.19, leg + 0.5, 2.44 - math.abs(step) * 0.05, step * 0.2, INDIGO)
+		f:add("LegR", "SpareBlade", 0.07, 0.18, 0.09, leg + 0.5, 2.58 - math.abs(step) * 0.05, step * 0.2, CLAW, nil, "neon")
+	end
 	-- A heavy tail.
 	f:add("Tail1", "Tail", 0.4, 0.9, 0.44, 0, 2.6, 0.78, FUR, { -44, 0, 0 })
 	f:add("Tail2", "Tail", 0.54, 1.1, 0.54, 0, 1.86, 1.32, FUR, { -26, 0, 0 })
 	f:add("Tail2", "TailTip", 0.36, 0.7, 0.36, 0, 1.18, 1.6, PALE, { -16, 0, 0 })
-	-- Forearms: tufts at the elbow, steel bracers, and claws of light over his own.
-	f:both("ForeR", "ForeL", "ElbowTuft", 0.3, 0.6, 0.3, x, 3.4, 0.34, FUR_LIGHT, { 28, 0, 0 })
-	f:both("ForeR", "ForeL", "Bracer", 0.6, 0.4, 0.62, x, 3.06, 0, STEEL_DARK)
-	f:both("ForeR", "ForeL", "BracerBand", 0.64, 0.09, 0.66, x, 3.22, 0, INDIGO)
-	f:both("ForeR", "ForeL", "Knuckles", 0.52, 0.2, 0.56, x, 2.62, 0, STEEL)
+	-- Full sleeves rolled up over the elbow, bare fur below, and claws of light over his own.
+	f:both("ArmR", "ArmL", "SleeveFull", 0.62, 0.7, 0.68, x, 3.92, 0, SHIRT)
+	f:both("ArmR", "ArmL", "SleevePuff", 0.7, 0.3, 0.76, x + 0.01, 3.64, 0, SHIRT)
+	f:both("ForeR", "ForeL", "RolledCuff", 0.74, 0.3, 0.8, x + 0.01, 3.4, 0, SHIRT)
+	f:both("ForeR", "ForeL", "CuffFold", 0.76, 0.05, 0.82, x + 0.01, 3.24, 0, SHIRT_SHADE)
+	f:both("ForeR", "ForeL", "CuffPoint", 0.06, 0.28, 0.28, x + 0.38, 3.26, -0.14, SHIRT, { 45, 0, 0 })
+	for turn = 0, 1 do
+		f:both("ForeR", "ForeL", "CuffStar", 0.04, if turn == 0 then 0.24 else 0.07, if turn == 0 then 0.07 else 0.18, x + 0.42, 3.36, 0.12, INDIGO)
+	end
+	f:both("ForeR", "ForeL", "ArmFur", 0.3, 0.46, 0.2, x, 3.0, 0.26, FUR_LIGHT, { 16, 0, 0 })
+	f:both("ForeR", "ForeL", "WristBand", 0.52, 0.16, 0.54, x, 2.94, 0, BLACK)
+	f:both("ForeR", "ForeL", "WristLight", 0.54, 0.045, 0.56, x, 2.94, 0, CLAW, nil, "neon")
+	f:both("ForeR", "ForeL", "Knuckles", 0.48, 0.14, 0.52, x, 2.62, 0, BLACK_LIGHT)
 	for joint, side in { Weapon = 1, ForeL = -1 } do
 		for claw = -1, 1 do
 			local z = claw * 0.19
-			f:add(joint, "ClawRoot", 0.14, 0.3, 0.14, side * x, 2.42, z, STEEL)
-			f:add(joint, if claw == 0 and side == 1 then "Edge" else "Claw", 0.1, 0.8, 0.13, side * x, 1.94, z * 1.25, CLAW, { claw * -7, 0, side * -6 }, "neon")
-			f:add(joint, "ClawTip", 0.07, 0.42, 0.08, side * (x + 0.02) - side * 0.08, 1.4, z * 1.6, CLAW_LIGHT, { claw * -12, 0, side * -14 }, "neon")
+			f:add(joint, "ClawRoot", 0.13, 0.24, 0.13, side * x, 2.44, z, STEEL)
+			f:add(joint, if claw == 0 and side == 1 then "Edge" else "Claw", 0.09, 0.8, 0.13, side * x, 1.94, z * 1.25, CLAW, { claw * -7, 0, side * -6 }, "neon")
+			f:add(joint, "ClawTip", 0.06, 0.42, 0.08, side * (x + 0.02) - side * 0.08, 1.4, z * 1.6, CLAW_LIGHT, { claw * -12, 0, side * -14 }, "neon")
 		end
 	end
 
@@ -161,7 +227,7 @@ do
 	-- Half-closed violet eyes and a knowing smile.
 	face(f, {
 		skin = SKIN, shade = hex("e6bcb0"), iris = hex("b04ad8"), brow = HAIR_DARK, eye = { 0.33, 0.28, 0.3, 0, 7 }, lid = 0.3, lidColor = hex("c9788c"), lash = "wing",
-		brows = { 0.3, 0.045, 7, 0.07 }, nose = "small", mouth = "lips", mouthWidth = 0.21, lip = hex("a82848"), lipLight = hex("d8486a"), chin = { 0.46, 0.11 },
+		brows = { 0.3, 0.045, 7, 0.07 }, nose = "small", mouth = "lips", mouthWidth = 0.21, lip = hex("a82848"), lipLight = hex("d8486a"), chin = { 0.46, 0.11 }, soft = true,
 	})
 	-- Hair: a full, rounded crown, swept back over the ears.
 	f:add("Head", "HairCap", 1.4, 0.5, 1.32, 0, 5.86, 0.08, HAIR)

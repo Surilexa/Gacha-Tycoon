@@ -1,6 +1,7 @@
 -- The body, faces and movement shared by the companions in tests/build-fighters.luau and tests/build-mages.luau.
 local Character = require("./character")
-local CFrame = require("@lune/roblox").CFrame
+local roblox = require("@lune/roblox")
+local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 local hex = Character.hex
 local sin, pi = math.sin, math.pi
 local INK, WHITE = hex("1d1820"), hex("ffffff")
@@ -47,8 +48,45 @@ function Figure.new(name, c, wide)
 	f:both("ForeR", "ForeL", "Fore", 0.42 * limb, 0.66, 0.44 * limb, arm, 3.24, 0, c.fore or c.sleeve)
 	f:both("ForeR", "ForeL", "Hand", 0.36 * limb, 0.34, 0.38 * limb, arm, 2.76, 0, c.hand)
 
-	f:add("Head", "Face", 1.24, 1.16, 1.12, 0, 5.24, 0, c.skin)
+	Figure.skull(f, c.skin)
 	return f
+end
+
+-- The upper head: eight sides instead of four, and Figure.face adds the jaw.
+function Figure.skull(f, skin)
+	f:add("Head", "Face", 1.0, 0.72, 1.12, 0, 5.46, 0, skin)
+	f:add("Head", "FaceWide", 1.24, 0.7, 0.88, 0, 5.46, 0, skin)
+	for _, z in { 1, -1 } do -- between the corners of those two
+		f:both("Head", "Head", "FaceCorner", 0.17, 0.71, 0.3, 0.454, 5.46, z * 0.394, skin, { 0, z * 45, 0 })
+	end
+end
+
+-- The lower head. A soft one is round: discs from the front to the back, a little larger each time, down to a small chin.
+-- Any other narrows from the cheeks in a gentle bend to a chin this wide and this far below the mouth.
+function Figure.jaw(f, skin, shade, wide, drop, soft)
+	local low = 4.68 - drop
+	if soft then
+		low = 4.57
+		for _, ring in { { 0.5, 1.12 }, { 0.545, 1.07 }, { 0.585, 0.99 }, { 0.62, 0.88 } } do
+			local part = f:add("Head", "Jaw", ring[2], ring[1] * 2, ring[1] * 2, 0, low + ring[1], 0, skin, { 0, 90, 0 })
+			part.Shape = roblox.Enum.PartType.Cylinder
+		end
+		f:add("Head", "Chin", 0.26, 0.26, 0.26, 0, low + 0.1, -0.42, skin, nil, "ball")
+	else
+		f:add("Head", "Chin", wide, 5.16 - low, 1.0, 0, (5.16 + low) / 2, -0.05, skin)
+		f:add("Head", "JawFill", 0.84, 0.32, 1.04, 0, 5.0, -0.03, skin)
+		for _, part in { { 0.5, 1.04, -0.035 }, { 0.62, 0.86, 0 } } do -- the front, then the sides further back
+			local bend = Vector3.new((part[1] + wide / 2) / 2 + 0.05, (5.14 + low) / 2 - 0.02, part[3])
+			for _, line in { { Vector3.new(part[1], 5.14, part[3]), bend }, { bend, Vector3.new(wide / 2, low, part[3]) } } do
+				local way = line[2] - line[1]
+				-- A block along that line whose outer face lies on it.
+				local out = Vector3.new(-way.Y, way.X, 0).Unit
+				local middle = line[1]:Lerp(line[2], 0.5) - out * 0.13
+				f:both("Head", "Head", "Jaw", 0.26, way.Magnitude, part[2], middle.X, middle.Y, middle.Z, skin, { 0, 0, math.deg(math.atan2(way.X, -way.Y)) })
+			end
+		end
+	end
+	f:add("Head", "UnderLip", 0.16, 0.03, 0.03, 0, 4.725, if soft then -0.552 else -0.556, skin:Lerp(shade, if soft then 0.4 else 0.7))
 end
 
 -- Faces. look can hold:
@@ -56,7 +94,8 @@ end
 --   lidColor · lash = "thin", "long" or "wing" · pupil = "round" or "slit" · glow = true for eyes that shine
 --   brows = { length, thickness, tilt, up } · nose = "small", "long", "broad" or "button"
 --   mouth = "smile", "smirk", "frown", "grin", "line", "lips" or "open" · lip, lipLight (colours) · mouthWidth
---   chin = { width, height }: a narrower or wider jaw below the face
+--   chin = { width, height }: a narrower or wider jaw below the face · ears = false for heads that have their own
+--   soft = true for round cheeks and a small chin, a smaller nose and no heavy brow
 function Figure.face(f, look)
 	local shade = look.shade
 	local function add(...)
@@ -67,6 +106,7 @@ function Figure.face(f, look)
 		for _, side in { 1, -1 } do
 			local x, y = side * apart, 5.2 + up
 			local turn = { 0, 0, side * tilt }
+			add("Socket", w + 0.09, h + 0.08, 0.04, x, y, -0.548, look.skin:Lerp(shade, if look.soft then 0.35 else 0.6), turn)
 			add("EyeWhite", w, h, 0.04, x, y, -0.57, if look.glow then look.iris else hex("f7f1ea"), turn, look.glow and "neon")
 			if not look.glow then
 				local iris = math.min(w * 0.6, 0.2)
@@ -92,11 +132,25 @@ function Figure.face(f, look)
 		local length, thick, tilt, up = table.unpack(look.brows)
 		f:both("Head", "Head", "Brow", length, thick, 0.06, 0.3, 5.5 + up, -0.59, look.brow, { 0, 0, tilt })
 	end
-	local NOSES = { small = { 0.13, 0.13, 0.1, 5.02 }, long = { 0.13, 0.32, 0.14, 5.08 }, broad = { 0.28, 0.2, 0.16, 5.02 }, button = { 0.16, 0.1, 0.12, 5.0 } }
+	if not look.soft then
+		add("BrowRidge", 0.86, 0.09, 0.06, 0, 5.52, -0.542, look.skin)
+	end
+	-- A nose is a wedge that comes out of the face on its way down, with a shadow below it. Width, height, how far out.
+	local NOSES = { small = { 0.14, 0.27, 0.13 }, long = { 0.15, 0.42, 0.18 }, broad = { 0.27, 0.3, 0.18 }, button = { 0.16, 0.17, 0.13 } }
 	local nose = NOSES[look.nose]
-	add("Nose", nose[1], nose[2], nose[3], 0, nose[4], -0.56 - nose[3] / 2 + 0.02, shade)
-	if look.chin then
-		add("Chin", look.chin[1], look.chin[2], 0.98, 0, 4.68 - look.chin[2] / 2, -0.05, look.skin)
+	if look.soft then
+		nose = { nose[1] * 0.85, math.min(nose[2], 0.3) * 0.85, nose[3] * 0.8 }
+		for _, side in { 1, -1 } do -- a hint of colour on round cheeks
+			f:add("Head", "Blush", 0.02, 0.2, 0.2, side * 0.33, 4.93, -0.555, look.skin:Lerp(look.lip or shade, 0.11), { 0, 90, 0 }).Shape = roblox.Enum.PartType.Cylinder
+		end
+	end
+	local tone = look.skin:Lerp(shade, 0.45)
+	add("Nose", nose[1], nose[2], nose[3], 0, 4.96 + nose[2] / 2, -0.55 - nose[3] / 2, tone, nil, "wedge")
+	add("NoseShade", nose[1] * 0.9, 0.035, nose[3] * 0.8, 0, 4.95, -0.55 - nose[3] * 0.4, shade)
+	Figure.jaw(f, look.skin, shade, if look.chin then look.chin[1] else 0.7, if look.chin then look.chin[2] else 0.06, look.soft)
+	if look.ears ~= false then
+		f:both("Head", "Head", "Ear", 0.1, 0.3, 0.2, 0.64, 5.14, 0.04, look.skin, { 0, -14, -4 })
+		f:both("Head", "Head", "EarShade", 0.03, 0.17, 0.09, 0.69, 5.14, 0.02, tone:Lerp(shade, 0.5), { 0, -14, -4 })
 	end
 	-- Mouths: a middle piece and turned corners.
 	local lip, light, w, y = look.lip, look.lipLight or look.lip, look.mouthWidth or 0.24, 4.82
@@ -129,6 +183,67 @@ function Figure.face(f, look)
 			corner(1, 42, 0.04)
 		end
 	end
+end
+
+-- Pieces ---------------------------------------------------------------------------------------------
+
+-- Moves a block that was just added to any frame.
+function Figure.put(f, part, joint, frame)
+	part.CFrame = frame
+	part.Weld.C0 = CFrame.new(-f.joints[joint].at) * frame
+end
+
+-- A flat point, such as a lock of hair or a spike: two wedges side by side. x, y, z is the middle of its base, lean tips it
+-- backwards or forwards and tilt turns it sideways (0 points up, 180 down).
+function Figure.spike(f, joint, name, long, wide, thick, x, y, z, color, lean, tilt)
+	local base = CFrame.new(x, y, z) * CFrame.Angles(math.rad(lean), 0, 0) * CFrame.Angles(0, 0, math.rad(tilt))
+	for _, side in { 1, -1 } do
+		Figure.put(f, f:add(joint, name, thick, long, wide / 2, x, y, z, color, nil, "wedge"), joint, base * CFrame.new(side * wide / 4, long / 2, 0) * CFrame.Angles(0, side * -pi / 2, 0))
+	end
+end
+
+Figure.BACK = Vector3.new(0, 0, 1)
+
+-- A point between two places, flat towards the back unless up says otherwise.
+function Figure.shard(f, joint, name, from, to, wide, thick, color, up)
+	local long = (to - from).Magnitude
+	local base = CFrame.lookAt(from, to, up or Figure.BACK) * CFrame.Angles(-pi / 2, 0, 0)
+	for _, side in { 1, -1 } do
+		Figure.put(f, f:add(joint, name, thick, long, wide / 2, 0, 0, 0, color, nil, "wedge"), joint, base * CFrame.new(side * wide / 4, long / 2, 0) * CFrame.Angles(0, side * -pi / 2, 0))
+	end
+end
+
+-- count + 1 places on a smooth line through all the points.
+function Figure.smooth(points, count)
+	local places = {}
+	for step = 0, count do
+		local at = step / count * (#points - 1)
+		local index = math.min(math.floor(at), #points - 2)
+		local t = at - index
+		local a, b, c, d = points[math.max(index, 1)], points[index + 1], points[index + 2], points[math.min(index + 3, #points)]
+		table.insert(places, (b * 2 + (c - a) * t + (a * 2 - b * 5 + c * 4 - d) * t ^ 2 + (b * 3 - a - c * 3 + d) * t ^ 3) / 2)
+	end
+	return places
+end
+
+-- Blocks along a line of points { x, y, z, width, colour }: a strap or a strand of hair. flat is the way its flat side faces,
+-- and jointAt(y) names the joint that carries the piece at that height.
+function Figure.ribbon(f, name, points, thick, flat, jointAt)
+	for index = 1, #points - 1 do
+		local a, b = points[index], points[index + 1]
+		local from, to = Vector3.new(a[1], a[2], a[3]), Vector3.new(b[1], b[2], b[3])
+		local wide, joint = (a[4] + b[4]) / 2, jointAt((a[2] + b[2]) / 2)
+		-- A little longer than the gap, so that bends stay closed.
+		Figure.put(f, f:add(joint, name, wide, thick, (to - from).Magnitude + math.min(wide, thick * 2) * 0.5, 0, 0, 0, b[5]), joint, CFrame.lookAt(from:Lerp(to, 0.5), to, flat))
+	end
+end
+
+-- A flat snowflake, leaning like the cloth it sits on.
+function Figure.snowflake(f, joint, x, y, z, size, color, lean)
+	for turn = 0, 2 do
+		f:add(joint, "Snowflake", size * 0.13, size, 0.05, x, y, z, color, { lean, 0, turn * 60 })
+	end
+	f:add(joint, "Snowflake", size * 0.36, size * 0.36, 0.055, x, y, z, color, { lean, 0, 45 })
 end
 
 -- Movement ------------------------------------------------------------------------------------------

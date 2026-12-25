@@ -4,6 +4,7 @@
 local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 local Formulas = require(game:GetService("ReplicatedStorage").Shared.Formulas)
 local Effects = require(script.Parent.Effects)
+local Pace = require(script.Parent.Pace)
 
 local PLAIN = Color3.fromRGB(255, 240, 190) -- for companions without a Glow
 -- Sidonie's strings.
@@ -660,7 +661,7 @@ function ATTACKS.Chakram(hit)
 		end
 	end)
 	for index = 2, last do
-		task.delay(moments[index], Effects.burst, "SpellSpark", stops[index], hit.glow, if index == 2 then 1 else 0.7)
+		Pace.delay(moments[index], Effects.burst, "SpellSpark", stops[index], hit.glow, if index == 2 then 1 else 0.7)
 	end
 	return flight
 end
@@ -678,7 +679,7 @@ function ATTACKS.Foxfire(hit)
 	end
 end
 
--- Morwen: two wide, steep reaping cuts with a dark edge that draw an X, and falling feathers.
+-- Lucifer: two wide, steep reaping cuts with a dark edge that draw an X, and falling feathers.
 function ATTACKS.Reap(hit, turn)
 	local direction = if turn == 1 then 1 else -1
 	slash(hit, 55 * direction, direction, 2)
@@ -846,6 +847,46 @@ function ATTACKS.Bloodfire(hit, turn)
 	Effects.burst("SpellFire", hit.target, nil, 0.8 + hit.reach / 6)
 end
 
+-- Splinters of ice that jump off an enemy, turn over and fall.
+local function splinters(hit, count, size)
+	local parts = takeMany(count, "Splinter", hit.light)
+	if not parts then
+		return
+	end
+	local away = {}
+	for index, part in parts do
+		part.Material = Enum.Material.Glass
+		local angle = index / count * 2 * math.pi + math.random()
+		away[index] = Vector3.new(math.cos(angle) * (4 + 3 * math.random()), 5 + 4 * math.random(), math.sin(angle) * (4 + 3 * math.random()))
+	end
+	play(0.03, 0.55, parts, function(t)
+		for index, part in parts do
+			local at = hit.target + away[index] * t - Vector3.new(0, 9 * t * t, 0)
+			place(part, CFrame.new(at) * CFrame.Angles(index + t * 7, index * 2, t * 5), 0.1 + 0.9 * fadeOut(t), Vector3.new(0.3, 1.2, 0.3) * size * (1 - 0.5 * t))
+		end
+	end)
+end
+
+-- Yukihana: thin, quick cuts, one after the other in a narrow X, and splinters of ice.
+function ATTACKS.Snowcut(hit, turn)
+	local direction = if turn == 1 then 1 else -1
+	slash(hit, 34 * direction, direction, 1.2)
+	slash(hit, 27 * direction, direction, 0.45, hit.light, 1.12)
+	splinters(hit, 5, 0.9 + hit.reach * 0.08)
+	Effects.burst("SpellSpark", hit.target, hit.glow, 0.9)
+end
+
+-- Halvard: heavy cuts with a dark edge, and thorns of ice that break out of the ground with the second.
+function ATTACKS.Rimecleave(hit, turn)
+	local direction = if turn == 1 then 1 else -1
+	slash(hit, 50 * direction, direction, 2)
+	slash(hit, 42 * direction, direction, 0.8, Color3.fromRGB(44, 62, 156))
+	if turn == 2 then
+		spikes(hit, 6, hit.reach + 1.4, 2.6 + hit.reach * 0.5, hit.light)
+	end
+	Effects.burst("SpellSpark", hit.target, hit.glow, 1.1)
+end
+
 -- Eiran: three blades of light, one straight and two that swing wide.
 function ATTACKS.Radiance(hit)
 	local side = CFrame.lookAt(hit.from, hit.target).RightVector
@@ -998,7 +1039,7 @@ local function clawMarks(name, frame, size, glow, light)
 	end
 end
 
--- Hadrik: a rake with one hand, then with the other. The marks cross.
+-- Hugo: a rake with one hand, then with the other. The marks cross.
 function ATTACKS.Rend(hit, turn)
 	local flatWay = (hit.target - hit.from) * Vector3.new(1, 0, 1)
 	if flatWay.Magnitude < 0.5 then
@@ -1110,7 +1151,7 @@ function Spells.spread(companion, ability, from, ground, others)
 		else
 			furthest = math.max(furthest, (Vector3.new(other.at.X, 0, other.at.Z) - Vector3.new(from.X, 0, from.Z)).Magnitude)
 		end
-		task.delay(0.12 + index * 0.09, Effects.burst, "SpellSpark", other.at, glow, 1.1)
+		Pace.delay(0.12 + index * 0.09, Effects.burst, "SpellSpark", other.at, glow, 1.1)
 	end
 	if ability.Kind ~= "Chain" then
 		shockwave({ target = from, ground = ground, glow = glow }, furthest * 0.9 + 1)
@@ -1123,7 +1164,7 @@ local CASTS = {}
 -- Every enemy gets the companion's own attack, one after another.
 function CASTS.Each(hits, companion)
 	for index, hit in hits do
-		task.delay((index - 1) * 0.07, ATTACKS[companion.Vfx or "Shot"], hit, 1 + index % 3)
+		Pace.delay((index - 1) * 0.07, ATTACKS[companion.Vfx or "Shot"], hit, 1 + index % 3)
 	end
 	shockwave(hits[1], hits[1].reach + 5)
 end
@@ -1198,7 +1239,7 @@ function CASTS.Sunrise(hits, _, burst, ability)
 	end)
 	shockwave(hit, ability.Radius * 0.8)
 	for index, other in hits do
-		task.delay(0.35, Effects.burst, burst, other.target, nil, if index == 1 then 2.4 else 1.2)
+		Pace.delay(0.35, Effects.burst, burst, other.target, nil, if index == 1 then 2.4 else 1.2)
 	end
 end
 
@@ -1230,7 +1271,7 @@ function CASTS.Horizon(hits, _, burst, ability)
 				place(beam[1], spot, 0.4 + 0.6 * fadeOut(t), Vector3.new(thin, 30, thin))
 				place(beam[2], spot, 0.05 + 0.95 * fadeOut(t), Vector3.new(thin * 0.4, 30, thin * 0.4))
 			end)
-			task.delay(0.35, Effects.burst, burst, other.target, other.glow, 1.4)
+			Pace.delay(0.35, Effects.burst, burst, other.target, other.glow, 1.4)
 		end
 	end
 end
@@ -1283,7 +1324,7 @@ function CASTS.Shackles(hits, _, burst, ability)
 			end
 		end)
 		if whole then
-			task.delay(0.42, Effects.burst, burst, hit.target, nil, if index == 1 then 2 else 1.2)
+			Pace.delay(0.42, Effects.burst, burst, hit.target, nil, if index == 1 then 2 else 1.2)
 		end
 	end
 end
@@ -1336,7 +1377,7 @@ function CASTS.Dome(hits, _, burst, ability)
 	shockwave(hit, radius)
 	for index, other in hits do
 		if index <= 6 then
-			task.delay(0.35, Effects.burst, burst, other.target, other.glow, 1.4)
+			Pace.delay(0.35, Effects.burst, burst, other.target, other.glow, 1.4)
 		end
 	end
 end
@@ -1362,7 +1403,7 @@ function CASTS.Columns(hits, _, burst, ability)
 				Spells.digit(parts, 4 + pillar * 7, at, tall * 0.62 * up, left, 0.05, if pillar == 0 then GOLD else PALE_GOLD)
 			end
 		end)
-		task.delay(0.35, Effects.burst, burst, hit.target, hit.glow, 1.3)
+		Pace.delay(0.35, Effects.burst, burst, hit.target, hit.glow, 1.3)
 	end
 end
 
@@ -1423,10 +1464,10 @@ function CASTS.Spires(hits, _, burst, ability)
 			local lean = foot * CFrame.Angles(0, side * 1.26, 0) * CFrame.new(0, 0, hit.reach + 1) * CFrame.Angles(0.42, 0, 0)
 			table.insert(list, { foot = lean, tall = 4.5 + side % 2 * 1.6 + hit.reach, thick = 1.15, wait = wait + side * 0.03 })
 		end
-		task.delay(ability.Duration, Effects.burst, burst, hit.target, FROST, 1.5)
+		Pace.delay(ability.Duration, Effects.burst, burst, hit.target, FROST, 1.5)
 	end
 	Spells.ice(list, ability.Duration, "Ice")
-	task.delay(ability.Duration, shockwave, hits[1], hits[1].reach + 8)
+	Pace.delay(ability.Duration, shockwave, hits[1], hits[1].reach + 8)
 end
 
 -- And a palace of ice around them: a high tower in the middle, a wall of spires and a frozen floor.
@@ -1449,7 +1490,7 @@ function CASTS.Palace(hits, _, burst, ability)
 			place(floor[1], foot * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.pi / 2), 0.35 + 0.65 * math.clamp((t - 0.92) / 0.08, 0, 1), Vector3.new(0.14, wide, wide))
 		end)
 	end
-	task.delay(ability.Duration, function()
+	Pace.delay(ability.Duration, function()
 		shockwave(hit, radius + 3)
 		for index, other in hits do
 			if index <= 6 then
@@ -1457,6 +1498,124 @@ function CASTS.Palace(hits, _, burst, ability)
 			end
 		end
 	end)
+end
+
+-- A flat point of ice made of two wedges. frame is the middle of its foot, and it points upwards from there.
+function Spells.point(left, right, frame, wide, long, thick, transparency)
+	for side, part in { left, right } do
+		local way = if side == 1 then 1 else -1
+		if part.Shape ~= Enum.PartType.Wedge then
+			part.Shape = Enum.PartType.Wedge
+		end
+		place(part, frame * CFrame.new(way * wide / 4, long / 2, 0) * CFrame.Angles(0, way * -math.pi / 2, 0), transparency, Vector3.new(thick, long, wide / 2))
+	end
+end
+
+-- A flower of ice that opens on the ground, stands for a moment and melts: pointed petals (12 at most) around a glowing heart.
+function Spells.flower(at, size, petals, wait, stands, name)
+	local parts = takeMany(petals * 2 + 1, name, ICE)
+	if not parts then
+		return
+	end
+	for index = 1, petals * 2 do
+		parts[index].Color = if index > 12 then FROST elseif index % 2 == 0 then ICE else ICE:Lerp(FROST, 0.5)
+	end
+	local seconds = stands + 0.3
+	play(wait, seconds, parts, function(t)
+		local now = t * seconds
+		local open = 1 - (1 - math.min(now / 0.28, 1)) ^ 3
+		local gone = math.clamp((now - stands) / 0.3, 0, 1)
+		for index = 1, petals do
+			-- The inner petals stand up more than the outer ones.
+			local inner = index > 6
+			local long = size * (if inner then 0.8 else 1.05) * open + 0.05
+			local lean = math.rad(if inner then 34 else 62) * open
+			local petal = CFrame.new(at) * CFrame.Angles(0, index * math.pi / 3 + (if inner then 0.52 else 0) + now * 0.4, 0) * CFrame.Angles(-lean, 0, 0)
+			Spells.point(parts[index * 2 - 1], parts[index * 2], petal, size * 0.46, long, size * 0.08, 0.12 + 0.88 * gone)
+		end
+		place(parts[petals * 2 + 1], CFrame.new(at + Vector3.new(0, size * 0.2, 0)) * CFrame.Angles(0.78, now * 3, 0.78), 0.05 + 0.95 * gone, Vector3.one * size * 0.24 * open + Vector3.one * 0.05)
+	end)
+end
+
+-- Yukihana: five crescents fan out from her sword, and a flower of ice opens under everyone they meet.
+function CASTS.Crescents(hits, _, burst)
+	local main = hits[1]
+	local way = (main.target - main.from) * Vector3.new(1, 0, 1)
+	way = if way.Magnitude > 0.5 then way.Unit else Vector3.zAxis
+	for index = -2, 2 do
+		crescent(main.from, CFrame.Angles(0, index * 0.42, 0) * way, 27, if index == 0 then 7 else 5, main.ground, main.glow, main.light, math.abs(index) * 0.06)
+	end
+	for index, hit in hits do
+		if index > 8 then
+			break
+		end
+		Spells.flower(Vector3.new(hit.target.X, hit.ground + 0.1, hit.target.Z), 3 + hit.reach * 0.9, 6, 0.1 + index * 0.03, 0.9, "Bloom")
+		if index <= 5 then
+			Pace.delay(0.12 + index * 0.03, Effects.burst, burst, hit.target, FROST, 1.1)
+		end
+	end
+end
+
+-- And the big flower that opens when an enemy has gathered all of its petals.
+function CASTS.Frostbloom(hits, _, burst)
+	local hit = hits[1]
+	Spells.flower(Vector3.new(hit.target.X, hit.ground + 0.1, hit.target.Z), 6 + hit.reach, 12, 0, 0.9, "Bloom")
+	shockwave(hit, hit.reach + 9)
+	splinters(hit, 8, 1.6)
+	Effects.burst(burst, hit.target, FROST, 1.8)
+end
+
+-- Halvard: a ridge of ice like the back of a dragon runs from his sword to the enemy and closes around everyone there.
+function CASTS.Ridge(hits, _, burst, ability)
+	local main, list = hits[1], {}
+	local start, finish = Vector3.new(main.from.X, main.ground, main.from.Z), Vector3.new(main.target.X, main.ground, main.target.Z)
+	local long = (finish - start).Magnitude
+	if long > 3 then
+		local line = CFrame.lookAt(start, finish)
+		for index = 1, 9 do
+			local along = index / 9
+			table.insert(list, { foot = line * CFrame.new(if index % 2 == 0 then 0.7 else -0.7, 0, -long * along * 0.92) * CFrame.Angles(-0.5, 0, 0), tall = 2.4 + 4 * along, thick = 0.9 + 0.7 * along, wait = along * 0.24 })
+		end
+	end
+	for index, hit in hits do
+		if index > 10 then
+			break
+		end
+		local foot = CFrame.new(hit.target.X, hit.ground, hit.target.Z) * CFrame.Angles(0, index * 1.3, 0)
+		for side = 1, 3 do
+			table.insert(list, { foot = foot * CFrame.Angles(0, side * 2.09, 0) * CFrame.new(0, 0, hit.reach + 1) * CFrame.Angles(0.3, 0, 0), tall = 4.6 + side % 2 * 1.4 + hit.reach, thick = 1.2, wait = 0.24 + index * 0.02 + side * 0.03 })
+		end
+		if index <= 6 then
+			Pace.delay(ability.Duration, Effects.burst, burst, hit.target, FROST, 1.4)
+		end
+	end
+	Spells.ice(list, ability.Duration, "Ice")
+end
+
+-- And the breath of his dragon, that rolls over everyone from behind him.
+function CASTS.Frostbreath(hits, _, burst)
+	local hit = hits[1]
+	local flat = (hit.target - hit.from) * Vector3.new(1, 0, 1)
+	local way = if flat.Magnitude > 0.5 then flat.Unit else Vector3.zAxis
+	local mouth, land = hit.from + Vector3.new(0, 5, 0) + way, Vector3.new(hit.target.X, hit.ground + 1, hit.target.Z)
+	local side = way:Cross(Vector3.yAxis)
+	local time = 0
+	play(0, 1.1, {}, function(t)
+		time = t
+	end)
+	Spells.breath(function()
+		return mouth
+	end, function()
+		return land + way * 6 + side * math.sin(time * 5.5) * 7
+	end, 0, 1.1, 6, 34, Spells.RIME)
+	for index, other in hits do
+		if index <= 9 then
+			Spells.flower(Vector3.new(other.target.X, other.ground + 0.1, other.target.Z), 3 + other.reach * 0.8, 6, 0.35 + index * 0.03, 0.9, "Bloom")
+		end
+		if index <= 5 then
+			Pace.delay(0.4, Effects.burst, burst, other.target, FROST, 1.3)
+		end
+	end
 end
 
 -- Sunniva's soldiers of light and sand: a winged helmet, a cape and a lance, in eight see-through blocks after first. frame
@@ -1498,7 +1657,7 @@ function CASTS.Soldiers(hits, _, burst)
 			Spells.soldier(parts, 0, frame * CFrame.new(0, -4 * (1 - up) ^ 2, -1.6 * lunge), 1 - 0.25 * gone, 0.3 + 0.7 * gone, lunge, hit.glow, hit.light)
 		end)
 		if number <= 3 then
-			task.delay(0.36, Effects.burst, burst, hit.target, hit.glow, 1)
+			Pace.delay(0.36, Effects.burst, burst, hit.target, hit.glow, 1)
 		end
 	end
 end
@@ -1519,7 +1678,7 @@ function CASTS.Soldier(hits, _, burst)
 		local gone = math.clamp((t - 0.72) / 0.28, 0, 1)
 		Spells.soldier(parts, 0, frame * CFrame.new(0, -3 * (1 - up) ^ 2, 5 * (1 - up) - 1.2 * lunge), 0.9, 0.2 + 0.8 * gone, lunge, hit.glow, hit.light)
 	end)
-	task.delay(GameConfig.CastImpact, Effects.burst, burst, hit.target, hit.glow, 0.8)
+	Pace.delay(GameConfig.CastImpact, Effects.burst, burst, hit.target, hit.glow, 0.8)
 end
 
 -- Enkaro's full rage: a burning blade as tall as a house comes down on the target, and where it lands the ground splits into
@@ -1563,7 +1722,7 @@ function CASTS.Meltdown(hits, _, burst, ability)
 			end
 		end)
 	end
-	task.delay(land, function()
+	Pace.delay(land, function()
 		shockwave(hit, ability.Radius * 0.55)
 		Effects.burst(burst, hit.target, nil, 2.6)
 		for index = 2, math.min(#hits, 6) do
@@ -1572,7 +1731,7 @@ function CASTS.Meltdown(hits, _, burst, ability)
 	end)
 end
 
--- Hadrik: a howl. Rings of sound stand up out of the ground and run outwards, and claws tear at everyone they pass.
+-- Hugo: a howl. Rings of sound stand up out of the ground and run outwards, and claws tear at everyone they pass.
 function CASTS.Warcry(hits, _, burst, ability)
 	local hit = hits[1]
 	local count = 16
@@ -1599,11 +1758,11 @@ function CASTS.Warcry(hits, _, burst, ability)
 				play(0.3, 0.45, parts, draw)
 			end
 		end
-		task.delay(0.36, Effects.burst, burst, other.target, other.glow, if index == 1 then 1.6 else 1)
+		Pace.delay(0.36, Effects.burst, burst, other.target, other.glow, if index == 1 then 1.6 else 1)
 	end
 end
 
--- Hadrik: a roar that splits the ground. Lines of broken rock run out from him, a little further round with every roar.
+-- Hugo: a roar that splits the ground. Lines of broken rock run out from him, a little further round with every roar.
 function CASTS.Quake(hits, _, burst, ability)
 	local hit = hits[1]
 	local lines, long = 7, 7
@@ -1628,7 +1787,7 @@ function CASTS.Quake(hits, _, burst, ability)
 	shockwave({ target = hit.from, ground = hit.ground, glow = hit.glow }, ability.Radius * 0.7)
 	for index, other in hits do
 		if index <= 5 then
-			task.delay(0.35, Effects.burst, burst, Vector3.new(other.target.X, other.ground + 0.15, other.target.Z), other.glow, 1.2)
+			Pace.delay(0.35, Effects.burst, burst, Vector3.new(other.target.X, other.ground + 0.15, other.target.Z), other.glow, 1.2)
 		end
 	end
 end
@@ -1666,9 +1825,9 @@ function CASTS.Cradle(hits, _, burst)
 	end)
 	for index, hit in hits do
 		if index <= 4 then
-			task.delay(0.2 + index * 0.04, puppetSword, hit, 0.6)
+			Pace.delay(0.2 + index * 0.04, puppetSword, hit, 0.6)
 		end
-		task.delay(0.42, Effects.burst, burst, hit.target, hit.glow, if index == 1 then 1.7 else 1.1)
+		Pace.delay(0.42, Effects.burst, burst, hit.target, hit.glow, if index == 1 then 1.7 else 1.1)
 	end
 end
 
@@ -1755,7 +1914,7 @@ function CASTS.Thunder(hits)
 		if index <= 8 then
 			local wait = (index - 1) * 0.06
 			bolt(hit.target + Vector3.new(7, 34, 5), Vector3.new(hit.target.X, hit.ground, hit.target.Z), hit.glow, wait, 1.7)
-			task.delay(wait + 0.1, Effects.burst, "SpellSpark", hit.target, hit.glow, 1.5)
+			Pace.delay(wait + 0.1, Effects.burst, "SpellSpark", hit.target, hit.glow, 1.5)
 		end
 	end
 	shockwave(hits[1], hits[1].reach + 8)
@@ -1772,7 +1931,7 @@ function CASTS.Swords(hits)
 				local out = if index == 1 then hit.reach * 0.8 else 0
 				sword(Vector3.new(hit.target.X + math.cos(angle) * out, hit.ground, hit.target.Z + math.sin(angle) * out), hit.glow, hit.light, index * 0.03 + blade * 0.05, size, 0.12)
 			end
-			task.delay(0.35, Effects.burst, "SpellStar", hit.target, hit.glow, 1.2)
+			Pace.delay(0.35, Effects.burst, "SpellStar", hit.target, hit.glow, 1.2)
 		end
 	end
 end
@@ -1781,7 +1940,7 @@ end
 function CASTS.Breath(hits, _, burst)
 	for index, hit in hits do
 		if index <= 8 then
-			task.delay(0.25 + index * 0.03, Effects.burst, burst, hit.target, nil, if index == 1 then 1.8 else 1.1)
+			Pace.delay(0.25 + index * 0.03, Effects.burst, burst, hit.target, nil, if index == 1 then 1.8 else 1.1)
 		end
 	end
 	shockwave(hits[1], hits[1].reach + 5)
@@ -1792,7 +1951,7 @@ CASTS.Strafe = CASTS.Breath
 function CASTS.Pack(hits)
 	for index, hit in hits do
 		if index <= 7 then
-			task.delay((index - 1) * 0.05, wolfAttack, hit)
+			Pace.delay((index - 1) * 0.05, wolfAttack, hit)
 		end
 	end
 	shockwave(hits[1], hits[1].reach + 5)
@@ -1817,7 +1976,7 @@ function CASTS.Flare(hits, _, burst, ability)
 		end)
 	end
 	shockwave(hit, ability.Radius * 0.8)
-	task.delay(0.12, Effects.burst, burst, hit.target, nil, 2)
+	Pace.delay(0.12, Effects.burst, burst, hit.target, nil, 2)
 end
 
 -- Sidonie: the strings between tied enemies glint for a moment as they pass on the damage.
@@ -1851,7 +2010,7 @@ function CASTS.Shards(hits, _, burst)
 	Effects.burst(burst, hit.target, FROST, 1.4)
 end
 
--- Morwen: the soul of a fallen enemy drifts over to her.
+-- Lucifer: the soul of a fallen enemy drifts over to her.
 function CASTS.Soul(hits)
 	local hit = hits[1]
 	local way = { from = hit.target, target = hit.from, glow = hit.glow, light = hit.light }
@@ -1931,7 +2090,7 @@ end
 -- frame, or nil once it is gone, and near() the enemies as a list of positions.
 local STORMS = {}
 
--- Morwen: a cyclone of dark blades and feathers with her in the eye of it.
+-- Lucifer: a cyclone of dark blades and feathers with her in the eye of it.
 function STORMS.Cyclone(storm)
 	local arms, long = 4, 6
 	local parts = takeMany(arms * long + 10, "Cyclone", storm.glow)
@@ -2052,6 +2211,87 @@ function STORMS.Chains(storm)
 	end)
 end
 
+-- Yukihana: she dances through her own snowfall. Petals of ice whirl around her and long, thin cuts draw circles in them.
+function STORMS.Flurry(storm)
+	local petals, arcs, long = 34, 3, 7
+	local parts = takeMany(petals + arcs * long, "Flurry", storm.glow)
+	if not parts then
+		return
+	end
+	local sparkle = 0
+	play(0, storm.seconds, parts, function(t)
+		local now, foot = t * storm.seconds, storm.at()
+		if not foot then
+			return giveHidden(parts)
+		end
+		local size = math.min(now / 0.5, (storm.seconds - now) / 0.4, 1)
+		local middle = CFrame.new(foot)
+		for index = 1, petals do
+			local out = storm.radius * (0.18 + 0.56 * (index * 0.618 % 1)) * size
+			local high = 9 * (1 - (now * 0.35 + index * 0.37) % 1) + 0.3
+			parts[index].Color = if index % 3 == 0 then storm.glow else storm.light
+			place(parts[index], middle * CFrame.Angles(0, index * 2.4 + now * (2.6 - index % 3 * 0.5), 0) * CFrame.new(0, high, -out) * CFrame.Angles(now * 3 + index, now * 2, index), 0.12 + 0.88 * (1 - size), Vector3.new(0.9, 0.1, 0.55))
+		end
+		for index = 1, arcs * long do
+			local arc, along = (index - 1) % arcs, (index - 1) // arcs
+			local radius = storm.radius * (0.34 + arc * 0.17) * size + 0.1
+			local part = parts[petals + index]
+			part.Color = if along < 2 then storm.light else storm.glow
+			place(part, middle * CFrame.new(0, 2 + arc * 1.2, 0) * CFrame.Angles(0.1 * (arc - 1), arc * 2.1 + now * (7.5 - arc) - along * 0.24, 0) * CFrame.new(0, 0, -radius), 0.1 + along * 0.12, Vector3.new(radius * 0.27, 0.16, 1.5 * (1 - along / long) + 0.15))
+		end
+		if now >= sparkle then
+			sparkle += 0.8
+			Effects.burst("SpellSpark", foot + Vector3.new(0, 3, 0), storm.light, 1.4)
+		end
+	end)
+end
+
+-- Halvard: the Rimewyrm uncoils and circles him, close to the ground, with a crest of ice along its back.
+function STORMS.Coil(storm)
+	local long = 26
+	local parts = takeMany(long * 2 + 5, "Coil", storm.glow)
+	if not parts then
+		return
+	end
+	for index = 1, long do
+		parts[index].Material = Enum.Material.Glass
+	end
+	play(0, storm.seconds, parts, function(t)
+		local now, foot = t * storm.seconds, storm.at()
+		if not foot then
+			return giveHidden(parts)
+		end
+		local size = math.min(now / 0.5, (storm.seconds - now) / 0.4, 1)
+		local hidden = 1 - size
+		-- Where its body is, that many turns behind the head. It rises and dips, and winds in and out.
+		local function at(behind)
+			local angle = now * 4.2 - behind
+			local out = storm.radius * (0.52 + 0.1 * math.sin(now * 2 - behind * 1.5)) * size + 0.5
+			return foot + Vector3.new(math.cos(angle) * out, 3 + 1.5 * math.sin(now * 5 - behind * 2.4), math.sin(angle) * out)
+		end
+		for index = 1, long do
+			local front, back = at((index - 1) * 0.16), at(index * 0.16)
+			local wide = 2.5 * (1 - (index / long) ^ 2 * 0.85)
+			local frame = CFrame.lookAt(front:Lerp(back, 0.5), front)
+			parts[index].Color = if index % 2 == 0 then storm.glow else storm.light
+			place(parts[index], frame, 0.12 + 0.88 * hidden, Vector3.new(wide, wide, (front - back).Magnitude * 1.12))
+			parts[long + index].Color = storm.light
+			place(parts[long + index], frame * CFrame.new(0, wide * 0.62, wide * 0.2) * CFrame.Angles(math.rad(-38), 0, 0), hidden, Vector3.new(0.16, wide * 0.9, wide * 0.45))
+		end
+		local head = CFrame.lookAt(at(-0.1), at(-0.2))
+		local skull, snout, eyes = parts[long * 2 + 1], parts[long * 2 + 2], parts[long * 2 + 3]
+		skull.Color, snout.Color, eyes.Color = storm.glow, storm.light, Color3.fromRGB(230, 255, 255)
+		place(skull, head, 0.05 + 0.95 * hidden, Vector3.new(3.2, 2.5, 3.2))
+		place(snout, head * CFrame.new(0, -0.3, -2.4), 0.05 + 0.95 * hidden, Vector3.new(2, 1.5, 2.6))
+		place(eyes, head * CFrame.new(0, 0.7, -1.3), hidden, Vector3.new(3.4, 0.4, 0.7))
+		for side = -1, 1, 2 do
+			local horn = parts[long * 2 + 4 + (side + 1) / 2]
+			horn.Color = storm.light
+			place(horn, head * CFrame.new(side * 1.1, 1.7, 2.1) * CFrame.Angles(math.rad(28), side * 0.25, 0), hidden, Vector3.new(0.5, 0.5, 3.6))
+		end
+	end)
+end
+
 -- Sidonie: she turns on her heel with both guns firing, while three swords swing round her on their strings.
 function STORMS.Waltz(storm)
 	local swords, each = 3, 6
@@ -2113,17 +2353,20 @@ end
 
 -- Fire ----------------------------------------------------------------------------------------------------
 
+Spells.RIME = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 240, 255), Color3.fromRGB(134, 208, 255), Color3.fromRGB(92, 140, 236) } -- or of frost
 local FIRE = { Color3.fromRGB(255, 244, 190), Color3.fromRGB(255, 200, 74), Color3.fromRGB(255, 124, 34), Color3.fromRGB(190, 44, 18) }
 -- The colour of fire of this age, from 0 (white hot) to 1.
-local function fireColor(age)
-	local place = math.clamp(age, 0, 0.999) * (#FIRE - 1)
+local function fireColor(age, colors)
+	colors = colors or FIRE
+	local place = math.clamp(age, 0, 0.999) * (#colors - 1)
 	local index = math.floor(place)
-	return FIRE[index + 1]:Lerp(FIRE[index + 2], place - index)
+	return colors[index + 1]:Lerp(colors[index + 2], place - index)
 end
 
 -- A stream of fire out of a mouth for some seconds. maw() and aim() give where it starts and what it is blown at on every
 -- frame, or nil once there is nothing to draw. wide is how far it has spread by the time it gets there.
-function Spells.breath(maw, aim, wait, seconds, wide, count)
+-- colors makes it something else than fire.
+function Spells.breath(maw, aim, wait, seconds, wide, count, colors)
 	local parts = takeMany(count, "Breath", FIRE[2])
 	if not parts then
 		return
@@ -2141,7 +2384,7 @@ function Spells.breath(maw, aim, wait, seconds, wide, count)
 				local angle, out = index * 2.4 + math.floor(flight) * 1.7, (index * 0.618 % 1) ^ 0.5 * wide * along
 				local line = CFrame.lookAt(from, to + Vector3.new(0, 0, 0.001))
 				local size = wide * (0.12 + 0.5 * along)
-				part.Color = fireColor(along * 0.9 + (index % 3) * 0.05)
+				part.Color = fireColor(along * 0.9 + (index % 3) * 0.05, colors)
 				place(part, line * CFrame.new(math.cos(angle) * out, math.sin(angle) * out, -(to - from).Magnitude * along) * CFrame.Angles(now * 5 + index, index, now * 4),
 					0.08 + 0.6 * along ^ 2, Vector3.new(size, size, size * 1.5))
 			end

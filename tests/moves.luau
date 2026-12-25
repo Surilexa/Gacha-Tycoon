@@ -151,10 +151,11 @@ function Moves.aim(f, extra)
 	f:keys("Attack", 1, 20, PLANTED, { { 0, aim }, { 0.06, kick }, { 0.4, aim }, { 0.8, aim } }, extra)
 end
 
--- A pistol held out in one hand, with the body turned side on.
+-- A pistol held straight out in front in one hand, with the body turned side on. The arm turns back by as much as the body
+-- and chest turn away, so it points at the enemy.
 function Moves.pistol(f, extra)
-	local aim = { Body = { -2, 40, 0, 0, -0.08, 0 }, Chest = { 0, 14, 0 }, Head = { 0, -52, 0 }, ArmR = { 86, 0, -50 }, ForeR = { 6, 0, 0 }, Weapon = {}, ArmL = { -14, 0, -18 }, ForeL = { 14, 0, 0 } }
-	local kick = with(aim, { ArmR = { 98, 0, -50 }, ForeR = { 22, 0, 0 }, Chest = { 4, 8, 0 }, Head = { -2, -46, 0 }, Cape1 = { -20, 0, 0 } })
+	local aim = { Body = { -2, 40, 0, 0, -0.08, 0 }, Chest = { 0, 14, 0 }, Head = { 0, -52, 0 }, ArmR = { 86, 0, 54 }, ForeR = { 6, 0, 0 }, Weapon = {}, ArmL = { -14, 0, -18 }, ForeL = { 14, 0, 0 } }
+	local kick = with(aim, { ArmR = { 96, 0, 48 }, ForeR = { 14, 0, 0 }, Chest = { 4, 8, 0 }, Head = { -2, -46, 0 }, Cape1 = { -20, 0, 0 } })
 	f:keys("Attack", 1, 20, PLANTED, { { 0, aim }, { 0.06, kick }, { 0.36, aim }, { 0.85, aim } }, extra)
 end
 

@@ -1,4 +1,4 @@
--- Beats the wings that players wear, only on this screen. Each wing hangs on one unseen block (see ArtifactModels.dress).
+-- Beats the wings that players wear, only on this screen. Each wing hangs on one unseen block (see OutfitModels.dress).
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -13,7 +13,7 @@ local function step(delta)
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		local folder = root and character:FindFirstChild("Artifacts")
+		local folder = root and character:FindFirstChild("Outfit")
 		if folder and folder:FindFirstChild("LeftWing") and (root.Position - eye).Magnitude < FAR then
 			local beat = beats[player] or { turn = 0, at = root.Position, speed = 0 }
 			beats[player] = beat

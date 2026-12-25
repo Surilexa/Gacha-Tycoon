@@ -1,5 +1,6 @@
 -- Large words that flash up and fade by themselves: the name of a zone on arrival, and a new level.
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Theme = require(script.Parent.Theme)
 local make, text = Theme.make, Theme.text
@@ -56,7 +57,9 @@ end
 
 function Banner.build(parent)
 	zoneBanner = build("ZoneBanner", UDim2.fromScale(0.5, 0.2), 40, parent)
-	levelBanner = build("LevelBanner", UDim2.fromScale(0.5, 0.34), 30, parent)
+	-- On phones the card with the tips is left of the middle, so this goes below it.
+	local touch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	levelBanner = build("LevelBanner", UDim2.fromScale(0.5, if touch then 0.535 else 0.34), 30, parent)
 end
 
 return Banner

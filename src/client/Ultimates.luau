@@ -5,6 +5,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.GameConfig)
 local Formulas = require(Shared.Formulas)
 local Effects = require(script.Parent.Effects)
+local Pace = require(script.Parent.Pace)
 local Rig = require(script.Parent.Rig)
 local Spells = require(script.Parent.Spells)
 
@@ -27,7 +28,7 @@ end
 local function burstAll(show, when)
 	for index, spot in show.spots do
 		if index <= 12 then
-			task.delay(if when then when(spot) else show.impact, Effects.burst, show.burst, spot.at, show.tinted, 1.6)
+			Pace.delay(if when then when(spot) else show.impact, Effects.burst, show.burst, spot.at, show.tinted, 1.6)
 		end
 	end
 end
@@ -319,6 +320,34 @@ STRIKES["World Cradle"] = function(show)
 	end
 end
 
+-- The Rimewyrm: its breath sweeps from one side of the arena to the other, and whoever it touches is caught in ice.
+STRIKES.Rimewyrm = function(show, foot, towards, giant)
+	local maw = giant and giant.model:FindFirstChild("Maw")
+	local side = towards:Cross(Vector3.yAxis)
+	local seconds, along = show.length - show.impact + 0.1, 0
+	Spells.play(show.impact - 0.15, seconds, {}, function(t)
+		along = t
+	end)
+	Spells.breath(function()
+		return if maw and maw.Parent then maw.Position else foot + Vector3.new(0, 30, 0) + towards * 20
+	end, function()
+		return show.center + towards * 6 - side * 34 * (1 - 2 * along)
+	end, show.impact - 0.15, seconds, 15, 60, Spells.RIME)
+	local list = {}
+	for index, spot in show.spots do
+		if index <= 12 then
+			for lean = 1, 2 do
+				table.insert(list, { foot = CFrame.new(spot.at.X, show.center.Y, spot.at.Z) * CFrame.Angles(0, index * 2 + lean * 3.1, 0) * CFrame.new(0, 0, spot.width / 2 + 0.8) * CFrame.Angles(0.32, 0, 0), tall = spot.width + 4 + lean, thick = 1.9, wait = show.impact + index * 0.02 })
+			end
+		end
+	end
+	for index = 1, 14 do -- and a jagged edge around the arena
+		local angle = index / 14 * 2 * math.pi
+		table.insert(list, { foot = CFrame.new(show.center) * CFrame.Angles(0, angle, 0) * CFrame.new(0, -0.5, 50) * CFrame.Angles(0.3, 0, 0), tall = 9 + index * 5 % 4 * 2.5, thick = 3.4, wait = show.impact + 0.1 + index * 0.03 })
+	end
+	Spells.ice(list, show.length - 0.35, "UltimateIce")
+end
+
 -- Returns a function that hides a model: 0 shows it as it is, 1 makes it invisible.
 local function fader(rig)
 	local parts, faded = {}, nil
@@ -354,7 +383,7 @@ function LOOKS.Colossus(show)
 			giant:destroy()
 		end)
 	end
-	STRIKES[ability.Model](show, foot, -away)
+	STRIKES[ability.Model](show, foot, -away, giant)
 	ring(show, foot, 30, 0, 0.7, 3)
 	for index = 0, 2 do
 		ring(show, show.center, RADIUS, show.impact + index * 0.14, 0.6, 5 - index)
@@ -365,8 +394,8 @@ function LOOKS.Colossus(show)
 	end
 	-- A mage appears in front of it, floating higher and higher, and commands it with one gesture.
 	local before, stand = 0.3, foot - away * ability.Front
-	task.delay(before, Spells.streak, show.companion, show.feet + Vector3.new(0, 2, 0), stand + Vector3.new(0, 6, 0))
-	task.delay(before, Effects.burst, "SpellStar", stand + Vector3.new(0, 6, 0), show.glow, 1.8)
+	Pace.delay(before, Spells.streak, show.companion, show.feet + Vector3.new(0, 2, 0), stand + Vector3.new(0, 6, 0))
+	Pace.delay(before, Effects.burst, "SpellStar", stand + Vector3.new(0, 6, 0), show.glow, 1.8)
 	-- How high its feet are by now.
 	local function height(now)
 		return 4 + 5 * eased(math.min(now / show.impact, 1)) + 0.4 * math.sin(now * 2.5)
@@ -414,7 +443,7 @@ function LOOKS.Inferno(show)
 		local at = ability.CutFrom + (number - 1) * ability.CutGap
 		cuts[number] = { from = from, target = target, at = at }
 		local before = if number > 1 then cuts[number - 1].from else show.feet + Vector3.new(0, 12, 0)
-		task.delay(at - 0.07, Spells.streak, show.companion, before, from + Vector3.new(0, 3, 0))
+		Pace.delay(at - 0.07, Spells.streak, show.companion, before, from + Vector3.new(0, 3, 0))
 		-- A crescent that comes down over them from high above, and the burning line it leaves in the ground.
 		local count = 9
 		local parts = Spells.takeMany(count + 1, "UltimateSlash", show.glow)
@@ -436,10 +465,10 @@ function LOOKS.Inferno(show)
 				Spells.place(parts[count + 1], line, if t > 0.15 then 0.05 + 0.95 * Spells.fadeOut(t) else 1, Vector3.new(0.9 * (1 - 0.7 * t), 0.3, 15))
 			end)
 		end
-		task.delay(at, Effects.burst, show.burst, target, nil, 1)
+		Pace.delay(at, Effects.burst, show.burst, target, nil, 1)
 	end
 	local last = cuts[#cuts].at + 0.2
-	task.delay(last, Spells.streak, show.companion, cuts[#cuts].from, top)
+	Pace.delay(last, Spells.streak, show.companion, cuts[#cuts].from, top)
 
 	-- The meteor: a glowing core in a dark crust, with flames behind it as it falls.
 	local grow, drop = last - 0.35, show.impact - 0.42
@@ -536,14 +565,14 @@ function LOOKS.Inferno(show)
 	end
 end
 
--- Hadrik: he howls at the far side of the arena and the Great Wolf rises behind him, made of moonlight and as big as a
+-- Hugo: he howls at the far side of the arena and the Great Wolf rises behind him, made of moonlight and as big as a
 -- house. They pounce together, and where they land its claws tear through the whole arena, and through the screen.
 function LOOKS.Howl(show)
 	local ability, towards = show.ability, -show.away
 	local far, land = show.center + show.away * 42, show.center + towards * 6
 	local rise, leap = 0.12, 0.62
 	local dark = show.glow:Lerp(Color3.new(0, 0, 0), 0.6)
-	task.delay(rise, Spells.streak, show.companion, show.feet + Vector3.new(0, 2, 0), far + Vector3.new(0, 2, 0))
+	Pace.delay(rise, Spells.streak, show.companion, show.feet + Vector3.new(0, 2, 0), far + Vector3.new(0, 2, 0))
 	for index = 0, 1 do
 		ring(show, far, 34, rise + index * 0.2, 0.5, 6 - index * 2)
 	end
@@ -615,7 +644,7 @@ function LOOKS.Howl(show)
 	end
 end
 
--- Morwen: one cut from high above opens a tear in the world. It hangs there, pulls at everything and closes once it has
+-- Lucifer: one cut from high above opens a tear in the world. It hangs there, pulls at everything and closes once it has
 -- struck its last.
 local TEAR = 12 -- pieces from top to bottom
 local BENDS = { 0, 1.3, -0.4, 1.7, 0.1, -1.5, 0.2, -1, 1, -0.4, 1, -0.3, 0.6 } -- where it turns, one more than its pieces
@@ -628,7 +657,7 @@ function LOOKS.Rift(show)
 	local face = CFrame.lookAt(show.center, show.center - show.away) * CFrame.Angles(0, 0, math.rad(-13))
 	tear = show.center + Vector3.new(0, tall * 0.5, 0)
 	local high = face:PointToWorldSpace(Vector3.new(0, tall + 1, 0))
-	task.delay(0.18, Spells.streak, show.companion, show.feet + Vector3.new(0, 2, 0), high)
+	Pace.delay(0.18, Spells.streak, show.companion, show.feet + Vector3.new(0, 2, 0), high)
 	-- Three layers: a dark glow, a bright edge and nothing at all.
 	local parts = Spells.takeMany(TEAR * 3, "UltimateRift", show.glow)
 	if parts then
@@ -704,7 +733,7 @@ function AGAIN.Rift(companion, spots)
 				Spells.string3d(part, from, at, math.min(t / 0.3, 1), 0.1 + 0.9 * Spells.fadeOut(t), (if place == 1 then 0.75 else 0.4) * (1 - 0.6 * t))
 			end
 		end)
-		task.delay(0.1, Effects.burst, "SpellSpark", at, glow, 0.8)
+		Pace.delay(0.1, Effects.burst, "SpellSpark", at, glow, 0.8)
 	end
 end
 
@@ -804,7 +833,7 @@ function LOOKS.Equation(show)
 		end)
 	end
 	-- Everyone on his side is faster until the end.
-	task.delay(show.impact, show.cheer)
+	Pace.delay(show.impact, show.cheer)
 	return function(now)
 		if now > lasts then
 			return nil
@@ -852,6 +881,84 @@ function LOOKS.Glacier(show)
 		ring(show, show.center, RADIUS, show.impact + index * 0.1, 0.55, 8 - index * 2)
 	end
 	burstAll(show)
+end
+
+-- Yukihana: she rises over the arena in front of a wheel of frost as big as a house, while everything goes quiet and snow
+-- begins to fall. She cuts six times. Then the wheel breaks, and flowers of ice open under everyone.
+function LOOKS.Whiteout(show)
+	local ability, away = show.ability, show.away
+	local stand = show.center + away * 24
+	local rises, breaks = 0.55, show.impact
+	local face = CFrame.lookAt(stand + away * 5 + Vector3.new(0, 25, 0), show.center + Vector3.new(0, 25, 0) - away * 60)
+	local deep = show.glow:Lerp(Color3.fromRGB(40, 90, 200), 0.55)
+	-- The wheel: a ring, and nine points of ice that stand on it.
+	local around, points = 24, 9
+	local wheel = Spells.takeMany(around + points * 2, "UltimateWheel", show.glow)
+	if wheel then
+		for index, part in wheel do
+			part.Color = if index <= around then (if index % 2 == 0 then show.glow else deep) elseif index % 2 == 0 then show.light else show.glow
+		end
+		Spells.play(0.25, show.length - 0.25, wheel, function(t)
+			local now = 0.25 + t * (show.length - 0.25)
+			local open = eased(math.clamp((now - 0.25) / 0.7, 0, 1))
+			local broken = math.clamp((now - breaks) / 0.7, 0, 1)
+			local radius = 15 * open + 40 * eased(broken) + 0.5
+			local turned = face * CFrame.Angles(0, 0, now * 0.7 + broken)
+			for index = 1, around do
+				Spells.place(wheel[index], turned * CFrame.Angles(0, 0, index / around * 2 * math.pi) * CFrame.new(0, radius, 0), 0.1 + 0.9 * broken, Vector3.new(radius * 0.25, 1.3 * (1 - 0.6 * broken), 1))
+			end
+			for index = 1, points do
+				local spoke = turned * CFrame.Angles(0, 0, index / points * 2 * math.pi)
+				local long = (if index % 3 == 0 then 13 else 8) * open + 0.1
+				Spells.point(wheel[around + index * 2 - 1], wheel[around + index * 2], spoke * CFrame.new(0, radius - 1, 0), 4.6 * open + 0.1, long, 0.9, 0.08 + 0.92 * broken)
+			end
+		end)
+	end
+	-- Snow over the whole arena. It hangs in the air until the wheel breaks, and then is blown away.
+	local flakes = 60
+	local snow = Spells.takeMany(flakes, "UltimateSnow", show.light)
+	if snow then
+		Spells.play(0.1, show.length - 0.1, snow, function(t)
+			local now = 0.1 + t * (show.length - 0.1)
+			local blown = math.clamp((now - breaks) / (show.length - breaks), 0, 1)
+			for index, part in snow do
+				local angle = index * 2.4 + blown * 1.6
+				local out = RADIUS * (index * 0.618 % 1) ^ 0.5 * (1 + 0.5 * eased(blown))
+				local high = 2 + 26 * (1 - (now * 0.16 + index * 0.37) % 1)
+				Spells.place(part, CFrame.new(show.center + Vector3.new(math.cos(angle) * out, high, math.sin(angle) * out)) * CFrame.Angles(now * 1.5 + index, index, now),
+					0.1 + 0.9 * math.max(1 - math.min(now * 2, 1), blown), Vector3.new(1.5, 0.16, 0.9))
+			end
+		end)
+	end
+	for cut = 1, ability.Cuts do
+		greatCut(show.center, show.glow, show.light, cut, cut * 1.05, math.rad(({ 12, -16, 24, -10, 18, -26 })[(cut - 1) % 6 + 1]), ability.CutFrom + (cut - 1) * ability.CutGap - 0.12, 0.42)
+	end
+	for index, spot in show.spots do
+		if index <= 9 then
+			Spells.flower(Vector3.new(spot.at.X, show.center.Y + 0.1, spot.at.Z), spot.width * 0.7 + 4, 6, breaks - 0.05 + index * 0.02, show.length - breaks - 0.4, "UltimateBloom")
+		end
+	end
+	Spells.flower(show.center + Vector3.new(0, 0.1, 0), 26, 12, breaks - 0.08, show.length - breaks - 0.3, "UltimateBloom")
+	Pace.delay(0.1, Spells.streak, show.companion, show.feet + Vector3.new(0, 2, 0), stand + Vector3.new(0, 14, 0))
+	for index = 0, 1 do
+		ring(show, show.center, RADIUS, breaks + index * 0.16, 0.6, 7 - index * 3)
+	end
+	burstAll(show)
+	return function(now)
+		if now < 0.1 then
+			return { at = show.feet, look = show.center }
+		elseif now >= show.length - 0.35 then
+			return nil
+		end
+		local at = stand + Vector3.new(0, 14 + 4 * eased(math.min(now / rises, 1)) + 0.4 * math.sin(now * 2.4), 0)
+		local swing
+		if now >= ability.CutFrom - 0.12 and now < breaks - 0.35 then
+			swing = (now - ability.CutFrom + 0.12) / (ability.CutGap * 2) % 1
+		elseif now >= breaks - 0.35 then
+			swing = math.min((now - breaks + 0.35) / 0.9, 0.4)
+		end
+		return { at = at, look = show.center - away * 60, play = if swing then "Attack" else "Idle", swing = swing }
+	end
 end
 
 -- Liora: a snowflake as wide as the arena turns on the ground, and a blizzard howls over it until it melts.
@@ -1003,7 +1110,7 @@ function AGAIN.Suns(companion, spots, ability)
 			parts[4].Transparency = 1
 		end
 	end)
-	task.delay(flight, Effects.burst, "SpellFire", spot.at, nil, 1.2)
+	Pace.delay(flight, Effects.burst, "SpellFire", spot.at, nil, 1.2)
 end
 
 -- Rose: a rose as wide as the arena opens on the ground and its petals whirl around. As long as it blooms, she darts across
@@ -1053,7 +1160,7 @@ function LOOKS.Roses(show)
 	burstAll(show)
 	local side = show.away:Cross(Vector3.yAxis)
 	local from, to = show.center - side * 40, show.center + side * 34
-	task.delay(opens, Spells.streak, show.companion, show.feet + Vector3.new(0, 2, 0), from + Vector3.new(0, 2, 0))
+	Pace.delay(opens, Spells.streak, show.companion, show.feet + Vector3.new(0, 2, 0), from + Vector3.new(0, 2, 0))
 	return function(now)
 		if now < opens then
 			return { at = show.feet, look = show.center }
@@ -1129,7 +1236,7 @@ function LOOKS.Cannons(show)
 	for index = 1, CANNONS do
 		local angle = (index - 0.5) / CANNONS * 2 * math.pi
 		battery[index] = { at = show.center + Vector3.new(math.cos(angle) * RADIUS * 0.74, 0, math.sin(angle) * RADIUS * 0.74), aim = show.center + Vector3.new(0, 2, 0), fired = 0 }
-		task.delay(0.15 + index * 0.05, Effects.burst, "SpellSpark", battery[index].at + Vector3.new(0, 1, 0), show.glow, 1.5)
+		Pace.delay(0.15 + index * 0.05, Effects.burst, "SpellSpark", battery[index].at + Vector3.new(0, 1, 0), show.glow, 1.5)
 	end
 	if parts then
 		local mine = battery
@@ -1162,7 +1269,7 @@ function LOOKS.Cannons(show)
 		end)
 	end
 	-- Together at first, each at another enemy.
-	task.delay(show.impact - 0.16, function()
+	Pace.delay(show.impact - 0.16, function()
 		for index = 1, CANNONS do
 			local spot = show.spots[(index - 1) % math.max(#show.spots, 1) + 1]
 			fire(battery[index] or { at = show.center }, if spot then spot.at else show.center, show.glow)
@@ -1396,7 +1503,7 @@ function LOOKS.Strings(show)
 	for index, line in lines do
 		if index % 2 == 0 then
 			local at = line.from:Lerp(line.to, 0.25 + random:NextNumber() * 0.5)
-			task.delay(line.bursts, Effects.burst, "SpellSpark", at, thread, 1.3)
+			Pace.delay(line.bursts, Effects.burst, "SpellSpark", at, thread, 1.3)
 		end
 	end
 	burstAll(show)

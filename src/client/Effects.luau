@@ -10,6 +10,7 @@ local TweenService = game:GetService("TweenService")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local Pace = require(script.Parent.Pace)
 local Theme = require(script.Parent.Theme)
 
 local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
@@ -108,11 +109,12 @@ function Effects.burst(name, position, color, scale)
 			end
 			emitter.Size = NumberSequence.new(points)
 		end
+		emitter.TimeScale = Pace.share()
 		emitter.Parent = part
 		emitter:Emit(emitter:GetAttribute("Count") or emitter:GetAttribute("EmitCount") or 12)
 		longest = math.max(longest, emitter.Lifetime.Max)
 	end
-	task.delay(longest + 0.2, function()
+	Pace.delay(longest + 0.2, function()
 		part:Destroy()
 	end)
 end

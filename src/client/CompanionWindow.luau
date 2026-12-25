@@ -29,9 +29,10 @@ local function gearSlot(slot, position, companionId, owned, state, actions)
 		Theme.corner(12),
 		stroke,
 		frame(color, UDim2.fromOffset(2, 6), UDim2.fromOffset(34, 34), { Theme.gearLook(gearId or slot.Name .. "_Common", if gearId then 0 else 0.7) }, { BackgroundTransparency = 1 }),
-		text(if gearId then Formulas.gearAmount(gearId, stars) else slot.Name, if gearId then 12 else 9, if gearId then Theme.Text else Theme.Muted, UDim2.fromOffset(34, if gearId then 26 else 15), UDim2.new(1, -36, 0, 16), { TextXAlignment = CENTER, Font = Theme.Bold }),
-		text(if stars > 0 then "★" .. stars else "", 10, Theme.Gold, UDim2.fromOffset(55, 9), UDim2.fromOffset(22, 14), { TextXAlignment = CENTER, Name = "Stars", Font = Theme.Black }),
-		if gearId then Theme.statSign(Formulas.getGear(gearId).Stat, UDim2.fromOffset(if stars > 0 then 38 else 48, 7), 17, color:Lerp(Theme.Night, 0.65)) else nil,
+		text(if gearId then Formulas.gearAmount(gearId, stars) else slot.Name, if gearId then 12 else 9, if gearId then Theme.Text else Theme.Muted, UDim2.fromOffset(34, if gearId then 18 else 15), UDim2.new(1, -36, 0, if gearId then 14 else 16), { TextXAlignment = CENTER, Font = Theme.Bold }),
+		text(if gearId then GameConfig.GearShort[Formulas.getGear(gearId).Stat] else "", 10, Theme.Text, UDim2.fromOffset(34, 31), UDim2.new(1, -36, 0, 12), { Name = "Stat", TextXAlignment = CENTER, Font = Theme.Bold }),
+		text(if stars > 0 then "★" .. stars else "", 10, Theme.Gold, UDim2.fromOffset(55, 3), UDim2.fromOffset(22, 14), { TextXAlignment = CENTER, Name = "Stars", Font = Theme.Black }),
+		if gearId then Theme.statSign(Formulas.getGear(gearId).Stat, UDim2.fromOffset(if stars > 0 then 39 else 48, 3), 14, color:Lerp(Theme.Night, 0.65)) else nil,
 	})
 	Theme.hover(button, stroke, color, Theme.Text)
 	button.Activated:Connect(function()
@@ -108,7 +109,9 @@ local function drawStars(content, id, dupes, color, actions)
 			text(if open then "✓ Active" else string.format("%d more %s", missing, if missing == 1 then "copy" else "copies"), 12, if open then Color3.fromRGB(150, 240, 180) else Theme.Gold, UDim2.new(1, -142, 0, 6), UDim2.fromOffset(130, 18), { Font = Theme.Bold, TextXAlignment = Enum.TextXAlignment.Right }),
 		}, { Name = "Star" .. number, LayoutOrder = number, Parent = list })
 		for index, step in steps do
-			text(step[1], 12, if open then Theme.Text else Theme.Muted, UDim2.fromOffset(12, index * 31 - 3), UDim2.fromOffset(98, 28), { Font = Theme.Bold, TextWrapped = true, Parent = card })
+			-- What only this hero gets stands out.
+			local special = index == 1 and GameConfig.StarPowers[Formulas.getCompanion(id).Id] ~= nil
+			text(step[1], 12, if special then Theme.Gold elseif open then Theme.Text else Theme.Muted, UDim2.fromOffset(12, index * 31 - 3), UDim2.fromOffset(98, 28), { Font = Theme.Bold, TextWrapped = true, Parent = card })
 			Keywords.whole(frame(color, UDim2.fromOffset(6, index * 31 - 4), UDim2.new(1, -12, 0, 30), {}, { Name = "Step" .. index, BackgroundTransparency = 1, Parent = card }), step[1], color, step[2], 11, 236, 28)
 			Keywords.text(step[2], 11, if open then Theme.Text else Theme.Muted, UDim2.fromOffset(112, index * 31 - 3), UDim2.new(1, -122, 0, 28), 240, { TextWrapped = true, Parent = card })
 		end
@@ -218,10 +221,10 @@ function CompanionWindow.draw(content, id, state, actions, live)
 	end
 	abilityRow(0, "Bonus", "Next bonus: " .. bonus, "Level " .. at, if #so.kinds > 0 then "So far: " .. table.concat(have, ", ") else string.format("One every %d levels", GameConfig.Milestones.Every), true, Theme.Text)
 	for place, index in order do
-		local ability = Formulas.abilities(id)[index]
+		local ability = Formulas.tuned(id, index, owned.dupes)
 		local open = Formulas.ability(id, index, owned.level) ~= nil
-		local every = ability.Every and Formulas.every(id, index, owned.level, stats.cooldown, stats.tempo)
-		abilityRow(place, "Ability" .. index, ability.Name, if open then "Unlocked" else "Level " .. GameConfig.AbilityLevels[index], Formulas.abilityText(ability, every), open)
+		local every = ability.Every and Formulas.every(id, index, owned.level, stats.cooldown, stats.tempo, owned.dupes)
+		abilityRow(place, "Ability" .. index, ability.Name, if open then "Unlocked" else "Level " .. Formulas.abilityLevel(id, index), Formulas.abilityText(ability, every), open)
 	end
 
 	local inTeam = table.find(state.equipped, id) ~= nil
@@ -230,7 +233,7 @@ function CompanionWindow.draw(content, id, state, actions, live)
 		local lent = frame(Theme.Row, UDim2.fromOffset(346, 0), UDim2.fromOffset(374, 406), {
 			Theme.corner(12),
 			text("Borrowed from " .. owned.from, 20, Theme.Text, UDim2.fromOffset(16, 142), UDim2.new(1, -32, 0, 26), { Font = Theme.Black, TextXAlignment = CENTER }),
-			text("Keeps its own stars and gear.\nFights at the level of your highest hero, or its own level when that is lower.", 14, Theme.Muted, UDim2.fromOffset(30, 176), UDim2.new(1, -60, 0, 70), { TextXAlignment = CENTER, TextWrapped = true }),
+			text("Keeps its own stars and gear.\nCapped at your highest hero level.", 14, Theme.Muted, UDim2.fromOffset(30, 176), UDim2.new(1, -60, 0, 70), { TextXAlignment = CENTER, TextWrapped = true }),
 			Theme.button("Borrow another", Theme.Accent, UDim2.new(0.5, -90, 0, 268), UDim2.fromOffset(180, 42), function()
 				actions.openMenu("Borrow")
 			end),
@@ -316,7 +319,7 @@ function CompanionWindow.draw(content, id, state, actions, live)
 	for _, name in GameConfig.RarityOrder do
 		table.insert(gives, name .. " " .. GameConfig.Evolution.Essence[name])
 	end
-	text("Every hero you summon gives essence:\n" .. table.concat(gives, ", "), 10, Theme.Muted, UDim2.fromOffset(12, 76), UDim2.new(1, -24, 0, 26), { Parent = panel })
+	text("Summons give essence:\n" .. table.concat(gives, ", "), 10, Theme.Muted, UDim2.fromOffset(12, 76), UDim2.new(1, -24, 0, 26), { Parent = panel })
 	if cost then
 		local able = not missing and state.essence >= cost
 		for index, need in { { string.format("★ %d / %d stars", stars, most), stars / most }, { string.format("%s / %s essence", Formulas.short(state.essence), Formulas.short(cost)), state.essence / cost } } do

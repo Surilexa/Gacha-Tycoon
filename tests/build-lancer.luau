@@ -28,7 +28,7 @@ local function add(...) f:add(...) end
 -- Bright blue eyes and an easy smile.
 Figure.face(f, {
 	skin = SKIN, shade = SKIN_SHADE, iris = hex("3f8fc4"), brow = HAIR_DARK, eye = { 0.32, 0.3, 0.3, 0, 5 }, lid = 0.12, lidColor = SKIN_SHADE, lash = "wing",
-	brows = { 0.3, 0.05, 6, 0.09 }, nose = "small", mouth = "smile", mouthWidth = 0.22, lip = hex("c0605a"), chin = { 0.44, 0.11 },
+	brows = { 0.3, 0.05, 6, 0.09 }, nose = "small", mouth = "smile", mouthWidth = 0.22, lip = hex("c0605a"), chin = { 0.44, 0.11 }, soft = true,
 })
 
 -- Hair: loose feathered bangs, wild ends at the cheeks, a high tail and a great wave down the back.

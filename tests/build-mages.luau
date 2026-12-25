@@ -26,7 +26,7 @@ do
 	-- Gentle: big round eyes, soft high brows, a blush and a small smile.
 	face(f, {
 		skin = hex("f8d9c4"), shade = hex("ebbfa8"), iris = hex("3f7fd8"), brow = hex("6f82cc"), eye = { 0.32, 0.36, 0.3, -0.03, -4 }, lash = "thin",
-		brows = { 0.26, 0.05, -12, 0.08 }, nose = "button", mouth = "smile", mouthWidth = 0.14, lip = hex("c8606a"), chin = { 0.6, 0.06 },
+		brows = { 0.26, 0.05, -12, 0.08 }, nose = "button", mouth = "smile", mouthWidth = 0.14, lip = hex("c8606a"), chin = { 0.6, 0.06 }, soft = true,
 	})
 	f:both("Head", "Head", "Blush", 0.2, 0.09, 0.03, 0.44, 4.96, -0.562, hex("f5a9a0"))
 	f:add("Head", "StarMark", 0.1, 0.1, 0.04, 0, 5.56, -0.57, STAR, { 0, 0, 45 }, "neon")
@@ -114,7 +114,7 @@ do
 	-- Serene: eyes nearly closed, drooping outwards, freckles and full lips.
 	face(f, {
 		skin = hex("ecbd9a"), shade = hex("d6a07c"), iris = hex("2f9f88"), brow = hex("8a4a28"), eye = { 0.36, 0.26, 0.3, -0.03, -8 }, lid = 0.4, lash = "thin",
-		brows = { 0.32, 0.05, -14, -0.04 }, nose = "long", mouth = "lips", mouthWidth = 0.14, lip = hex("a8564a"), lipLight = hex("c8786a"), chin = { 0.68, 0.08 },
+		brows = { 0.32, 0.05, -14, -0.04 }, nose = "long", mouth = "lips", mouthWidth = 0.14, lip = hex("a8564a"), lipLight = hex("c8786a"), chin = { 0.68, 0.08 }, soft = true,
 	})
 	for _, spot in { { 0.34, 5.0 }, { 0.44, 4.95 }, { 0.5, 5.03 } } do
 		f:both("Head", "Head", "Freckle", 0.04, 0.04, 0.03, spot[1], spot[2], -0.555, hex("b87850"))
@@ -197,7 +197,7 @@ do
 	-- Haughty: slit pupils under heavy shadowed lids, thin arched brows, bold lips and a beauty mark.
 	face(f, {
 		skin = hex("f4cdb0"), shade = hex("e2b092"), iris = hex("e8962a"), brow = hex("a8683e"), eye = { 0.36, 0.28, 0.3, 0, 11 }, lid = 0.3, lidColor = hex("a84a34"), lash = "wing", pupil = "slit",
-		brows = { 0.42, 0.045, 20, 0.08 }, nose = "small", mouth = "lips", mouthWidth = 0.22, lip = hex("a82a24"), lipLight = hex("d0443a"), chin = { 0.5, 0.12 },
+		brows = { 0.42, 0.045, 20, 0.08 }, nose = "small", mouth = "lips", mouthWidth = 0.22, lip = hex("a82a24"), lipLight = hex("d0443a"), chin = { 0.5, 0.12 }, soft = true,
 	})
 	f:add("Head", "BeautyMark", 0.05, 0.05, 0.03, 0.26, 4.88, -0.56, INK)
 	f:add("Head", "HairCap", 1.4, 0.54, 1.26, 0, 5.86, 0.08, HAIR)
@@ -258,7 +258,7 @@ do
 	-- Uncanny: tall narrow eyes in dark shadow, no smile, and a painted line down the face.
 	face(f, {
 		skin = hex("ead2cc"), shade = hex("d3b2ac"), iris = hex("d02850"), brow = HAIR_SHADE, eye = { 0.24, 0.32, 0.27, -0.01, 9 }, lid = 0.22, lidColor = hex("4a2836"), lash = "thin",
-		brows = { 0.24, 0.05, 28, 0.06 }, nose = "long", mouth = "line", mouthWidth = 0.14, lip = hex("5a1c30"), chin = { 0.44, 0.16 },
+		brows = { 0.24, 0.05, 28, 0.06 }, nose = "long", mouth = "line", mouthWidth = 0.14, lip = hex("5a1c30"), chin = { 0.44, 0.16 }, soft = true,
 	})
 	f:both("Head", "Head", "Shadow", 0.28, 0.07, 0.03, 0.28, 4.99, -0.562, hex("b08890"))
 	f:both("Head", "Head", "Paint", 0.05, 0.3, 0.03, 0.27, 4.8, -0.558, HEX)

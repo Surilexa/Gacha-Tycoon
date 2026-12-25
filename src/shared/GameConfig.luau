@@ -47,7 +47,8 @@ GameConfig.Zones = {
 		Art = "Scorched", Theme = "Scorched Wastes", Mobs = { "Ember Raptor", "Lava Golem", "Phoenix", "Lava Dragon" }, Boss = "Infernal Dragon" },
 }
 
--- Past the zones above the game builds more by itself, repeating the same five themes in new colours and layouts.
+-- Past the zones above the game builds more by itself, repeating the same five themes in new colours. The five layouts of
+-- the arena are dealt out by themselves (Formulas.layout), so a theme looks different every time it comes back.
 -- Costs count kills of the new zone's first monster. HueShift turns the colours a little further on each round.
 -- Each round of the five also has the next mood, which goes before the theme's name and changes the air a little: Light
 -- multiplies the brightness, Density and Haze thicken the mist, and Tint colours the picture (see src/client/Skies.luau).
@@ -104,6 +105,17 @@ GameConfig.Selector = {
 	Rise = { Legendary = 15, Ultimate = 6 },
 }
 
+-- The Christmas banner. It is there every year from the first date to the second, both { month, day } and counted in UTC, or
+-- always (On = true) or never (On = false). It has every hero of the usual banner, and it is the only place to win the ones
+-- whose Season is Christmas. Odds is the percent chance of one of those at each tier, shared equally between them, and
+-- everyone else shares the rest in the usual proportions. After Pity - 1 rolls without either, the next one is certain.
+GameConfig.Christmas = {
+	From = { 12, 1 }, Until = { 1, 6 }, On = nil,
+	Price = 2, -- times the usual price of a roll
+	Odds = { 0.5, 0.8, 1.2, 1.6, 2.4 },
+	Pity = 200,
+}
+
 -- Class decides how a companion fights. Melee companions leap at the enemy and strike up close. Ranged ones stay
 -- beside their player and shoot. The damage is the same either way.
 -- Vfx names how the attack looks (the ATTACKS in src/client/Spells.luau) and Glow is its colour.
@@ -114,6 +126,8 @@ GameConfig.Selector = {
 -- strikes along with it. One that Hunts runs to the enemy and does the attacking itself. One that Flies swoops at the enemy and
 -- breathes fire: every attack and ability of its owner comes out of its mouth.
 -- Role is what a companion is for: Damage, Support (it makes the team stronger) or Debuff (it makes enemies weaker).
+-- Season keeps a companion to the banner of that season (see Christmas): it never comes out of the other banners, the Forge or
+-- the dust shop.
 -- From is the companion it is the awakened form of. They stay two companions, and the menus show the connection.
 -- Ids are saved in player data, so keep them stable, even when a companion changes rarity.
 GameConfig.Companions = {
@@ -153,7 +167,7 @@ GameConfig.Companions = {
 		Vfx = "Thorns", Glow = Color3.fromRGB(224, 48, 94) },
 	{ Id = "e5", Name = "Yorune", Rarity = "Epic", Class = "Ranged", Role = "Debuff", Image = "", Model = "Yorune", Height = 5.5,
 		Vfx = "Foxfire", Glow = Color3.fromRGB(63, 168, 255) },
-	{ Id = "e6", Name = "Morwen", Rarity = "Legendary", Class = "Melee", Role = "Damage", Image = "", Model = "Morwen", Height = 5.6,
+	{ Id = "e6", Name = "Lucifer", Rarity = "Legendary", Class = "Melee", Role = "Damage", Image = "", Model = "Lucifer", Height = 5.6,
 		Vfx = "Reap", Glow = Color3.fromRGB(240, 63, 174) },
 	{ Id = "l1", Name = "Captain Marlowe", Rarity = "Legendary", Class = "Ranged", Role = "Support", Image = "",
 		Model = "Captain Marlowe", Height = 5.8, Vfx = "Shot", Glow = Color3.fromRGB(255, 214, 120) },
@@ -167,7 +181,7 @@ GameConfig.Companions = {
 		Vfx = "Sunblade", Glow = Color3.fromRGB(255, 181, 46) },
 	{ Id = "l6", Name = "Aurelian", Rarity = "Epic", Class = "Melee", Role = "Damage", Image = "", Model = "Aurelian", Height = 6.6,
 		Vfx = "Lance", Glow = Color3.fromRGB(255, 146, 56) },
-	{ Id = "l7", Name = "Hadrik", Rarity = "Legendary", Class = "Melee", Role = "Debuff", Image = "", Model = "Hadrik", Height = 7.2,
+	{ Id = "l7", Name = "Hugo", Rarity = "Legendary", Class = "Melee", Role = "Debuff", Image = "", Model = "Hugo", Height = 7.2,
 		Vfx = "Rend", Glow = Color3.fromRGB(170, 104, 255) },
 	{ Id = "l8", Name = "Sidonie", Rarity = "Legendary", Class = "Ranged", Role = "Damage", Image = "", Model = "Sidonie", Height = 5.6,
 		Vfx = "Puppet", Glow = Color3.fromRGB(255, 120, 190) },
@@ -181,41 +195,21 @@ GameConfig.Companions = {
 		Vfx = "Theorem", Glow = Color3.fromRGB(132, 246, 208) },
 	{ Id = "l9", Name = "Sunniva", Rarity = "Legendary", Class = "Melee", Role = "Damage", Image = "", Model = "Sunniva", Height = 5.7,
 		Vfx = "Jabs", Glow = Color3.fromRGB(255, 208, 112) },
+	{ Id = "x5", Name = "Yukihana", Season = "Christmas", Rarity = "Ultimate", Class = "Melee", Role = "Damage", Image = "", Model = "Yukihana", Height = 5.8,
+		Vfx = "Snowcut", Glow = Color3.fromRGB(150, 214, 255) },
+	{ Id = "x6", Name = "Halvard", Season = "Christmas", Rarity = "Ultimate", Class = "Melee", Role = "Debuff", Image = "", Model = "Halvard", Height = 6.7,
+		Vfx = "Rimecleave", Glow = Color3.fromRGB(112, 180, 255), Summon = { Model = "Rimewyrm", Scale = 1.15, Place = Vector3.new(0, 0.3, 1.5) } },
 }
-GameConfig.StarterCompanion = "c1"
+-- Everyone starts with these, and one of them, picked at random, is in the team.
+GameConfig.StarterCompanions = { "c1", "c2", "c3" }
 
--- Artifacts are worn by the player. Each is found once and kept for good, and finding it again gives dust. Every slot can
--- look like another artifact the player has found, or like nothing at all, without changing what it does.
--- Values is what each rarity gives. Sets names the five looks, drawn in src/shared/ArtifactModels.luau.
-GameConfig.ArtifactSlots = {
-	{ Name = "Hat", Stat = "Wisdom", Icon = "🎩", Text = "XP from monsters", Short = "XP", Values = { Common = 0.1, Uncommon = 0.2, Rare = 0.35, Epic = 0.6, Legendary = 1 } },
-	{ Name = "Necklace", Stat = "Fortune", Icon = "📿", Text = "money from monsters", Short = "MONEY", Values = { Common = 0.1, Uncommon = 0.2, Rare = 0.35, Epic = 0.6, Legendary = 1 } },
-	{ Name = "Bracelet", Stat = "Haste", Icon = "⭕", Text = "team attack speed", Short = "ATK SPD", Values = { Common = 0.03, Uncommon = 0.05, Rare = 0.08, Epic = 0.12, Legendary = 0.18 } },
-	{ Name = "Weapon", Stat = "Might", Icon = "⚔️", Text = "team damage", Short = "DMG", Values = { Common = 0.06, Uncommon = 0.12, Rare = 0.2, Epic = 0.32, Legendary = 0.5 } },
-}
-GameConfig.ArtifactNames = {
-	Common = { Hat = "Wanderer's Straw Hat", Necklace = "Prayer Beads", Bracelet = "Rope Bracelet", Weapon = "Oak Training Sword" },
-	Uncommon = { Hat = "Ranger's Feather Cap", Necklace = "Wolf Fang Necklace", Bracelet = "Ivy Bracelet", Weapon = "Hunter's Twin Blades" },
-	Rare = { Hat = "Frosthorn Helm", Necklace = "Glacier Pendant", Bracelet = "Icebound Bracer", Weapon = "Winterfang" },
-	Epic = { Hat = "Nightveil Hat", Necklace = "Crescent Amulet", Bracelet = "Shade Bangles", Weapon = "Moonreaper" },
-	Legendary = { Hat = "Crown of the First Sun", Necklace = "Heart of Dawn", Bracelet = "Sunforged Bracer", Weapon = "Dawnbreaker" },
-}
--- Bosses drop artifacts with BossChance, and any monster with Chance. Rarities follow the gear odds of the zone. A repeat
--- gives RepeatDust times the usual dust for its rarity.
-GameConfig.ArtifactDrops = { BossChance = 0.5, Chance = 0.0015, RepeatDust = 4 }
-GameConfig.Artifacts = {}
-for _, rarity in { "Common", "Uncommon", "Rare", "Epic", "Legendary" } do
-	for _, slot in GameConfig.ArtifactSlots do
-		table.insert(GameConfig.Artifacts, { Id = "Artifact_" .. slot.Name .. "_" .. rarity, Name = GameConfig.ArtifactNames[rarity][slot.Name], Slot = slot.Name, Rarity = rarity })
-	end
-end
-
--- Accessories are looks only: they do nothing in a fight. Each is found once in a treasure chest or on a boss, or bought for
--- dust, and kept for good. They are drawn in src/shared/AccessoryLooks.luau. An accessory shows instead of what an artifact
--- in Replaces would look like; the artifact goes on working. To sell one for Robux as well, create a game pass for it and paste
--- its id into PassId. The shop then has a second button.
+-- The outfit pieces players wear. They are looks only and do nothing in a fight. Each is found once in a treasure chest or on a
+-- boss, or bought for dust, and kept for good. They are drawn in src/shared/AccessoryLooks.luau. To sell one for Robux as well,
+-- create a game pass for it and paste its id into PassId. The shop then has a second button. Price is what is shown until then.
+-- Set is the outfit set a piece belongs to (see Sets). Those and the hairstyles are drawn as meshes (see OutfitLibrary).
+-- One piece of each slot can be worn at a time. Label is what players read, where that is not the name.
 GameConfig.AccessorySlots = {
-	{ Name = "Head", Replaces = "Hat" }, { Name = "Face" }, { Name = "Hand" }, { Name = "Back", Replaces = "Weapon" }, { Name = "Outfit", Replaces = "Necklace" },
+	{ Name = "Head" }, { Name = "Hair" }, { Name = "Face" }, { Name = "Hand" }, { Name = "Weapon" }, { Name = "Back" }, { Name = "Outfit", Label = "Body" }, { Name = "Neck" }, { Name = "Legs" }, { Name = "Feet" },
 }
 GameConfig.Accessories = {
 	{ Id = "Head_AlleyCat", Name = "Alley Cat Beanie", Slot = "Head", Rarity = "Rare", PassId = 0 },
@@ -242,15 +236,336 @@ GameConfig.Accessories = {
 	{ Id = "Outfit_NightLine", Name = "Night Line Suit", Slot = "Outfit", Rarity = "Epic", PassId = 0 },
 	{ Id = "Back_Seraph", Name = "Seraph Wings", Slot = "Back", Rarity = "Legendary", PassId = 0 },
 	{ Id = "Back_Twilight", Name = "Twilight Wings", Slot = "Back", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Head_SugarImp", Name = "Sugar Imp Horns", Slot = "Head", Rarity = "Epic", PassId = 0 },
+	{ Id = "Head_SatinBow", Name = "Satin Bow", Slot = "Head", Rarity = "Uncommon", PassId = 0 },
+	{ Id = "Neck_Heartlock", Name = "Heartlock Choker", Slot = "Neck", Rarity = "Uncommon", PassId = 0 },
+	{ Id = "Outfit_RibbonHoodie", Name = "Ribbon Hoodie", Slot = "Outfit", Rarity = "Epic", PassId = 0 },
+	{ Id = "Legs_PlumPlaid", Name = "Plum Plaid Skirt", Slot = "Legs", Rarity = "Rare", PassId = 0 },
+	{ Id = "Feet_RibbonKicks", Name = "Ribbon Sneakers", Slot = "Feet", Rarity = "Rare", PassId = 0 },
+	{ Id = "Back_CottonCandy", Name = "Cotton Candy Wings", Slot = "Back", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Head_NightBat", Name = "Night Bat Hood", Slot = "Head", Rarity = "Epic", PassId = 0 },
+	{ Id = "Neck_MoonPearl", Name = "Moon Pearl Choker", Slot = "Neck", Rarity = "Uncommon", PassId = 0 },
+	{ Id = "Hand_NightOwlet", Name = "Night Owlet", Slot = "Hand", Rarity = "Epic", PassId = 0 },
+	{ Id = "Outfit_NightBat", Name = "Night Bat Hoodie", Slot = "Outfit", Rarity = "Epic", PassId = 0 },
+	{ Id = "Legs_ChainPlaid", Name = "Chained Skirt", Slot = "Legs", Rarity = "Rare", PassId = 0 },
+	{ Id = "Feet_MoonStompers", Name = "Moon Stompers", Slot = "Feet", Rarity = "Epic", PassId = 0 },
+	{ Id = "Head_SignalHood", Name = "Signal Hood", Slot = "Head", Rarity = "Epic", PassId = 0 },
+	{ Id = "Face_PulseVisor", Name = "Pulse Visor", Slot = "Face", Rarity = "Epic", PassId = 0 },
+	{ Id = "Outfit_SignalRunner", Name = "Signal Jacket", Slot = "Outfit", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Legs_SignalRunner", Name = "Signal Leggings", Slot = "Legs", Rarity = "Rare", PassId = 0 },
+	{ Id = "Feet_FinBoots", Name = "Fin Boots", Slot = "Feet", Rarity = "Epic", PassId = 0 },
+	{ Id = "Back_Prism", Name = "Prism Wings", Slot = "Back", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Back_Duskraven", Name = "Dusk Raven Wings", Slot = "Back", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Back_Nightraven", Name = "Night Raven Wings", Slot = "Back", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Back_Stormfeather", Name = "Stormfeather Wings", Slot = "Back", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Back_NineFlames", Name = "Nine Flame Tails", Slot = "Back", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Head_Foxfire", Name = "Foxfire Ears", Slot = "Head", Rarity = "Epic", PassId = 0 },
+	{ Id = "Outfit_Foxfire", Name = "Foxfire Coat", Slot = "Outfit", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Weapon_Emberfang", Name = "Emberfang Saber", Slot = "Weapon", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Weapon_Runebound", Name = "Runebound Greatsword", Slot = "Weapon", Rarity = "Epic", PassId = 0 },
+	{ Id = "Weapon_JadeWyrm", Name = "Jade Wyrm Glaive", Slot = "Weapon", Rarity = "Legendary", PassId = 0 },
+	{ Id = "Weapon_Lilywind", Name = "Lilywind Blade", Slot = "Weapon", Rarity = "Epic", PassId = 0 },
+	{ Id = "Head_SugarEars", Name = "Sugar Bunny Ears", Slot = "Head", Rarity = "Rare", Set = "SugarBunny", PassId = 0 },
+	{ Id = "Hair_CottonBob", Name = "Cotton Candy Bob", Slot = "Hair", Rarity = "Epic", Set = "SugarBunny", Price = 99, PassId = 0 },
+	{ Id = "Outfit_SugarPuff", Name = "Sugar Puff Hoodie", Slot = "Outfit", Rarity = "Epic", Set = "SugarBunny", PassId = 0 },
+	{ Id = "Legs_SugarPleats", Name = "Sugar Pleats", Slot = "Legs", Rarity = "Rare", Set = "SugarBunny", PassId = 0 },
+	{ Id = "Feet_SugarStripes", Name = "Candy Stripe Socks", Slot = "Feet", Rarity = "Epic", Set = "SugarBunny", PassId = 0 },
+	{ Id = "Back_BunnyPack", Name = "Bunny Backpack", Slot = "Back", Rarity = "Legendary", Set = "SugarBunny", PassId = 0 },
+	{ Id = "Hand_SugarSatchel", Name = "Bunny Satchel", Slot = "Hand", Rarity = "Rare", Set = "SugarBunny", PassId = 0 },
+	{ Id = "Head_PawClip", Name = "Paw Clip", Slot = "Head", Rarity = "Rare", Set = "PawPrint", PassId = 0 },
+	{ Id = "Hair_CocoaWaves", Name = "Cocoa Waves", Slot = "Hair", Rarity = "Epic", Set = "PawPrint", Price = 99, PassId = 0 },
+	{ Id = "Outfit_PawHoodie", Name = "Paw Print Hoodie", Slot = "Outfit", Rarity = "Epic", Set = "PawPrint", PassId = 0 },
+	{ Id = "Legs_InkPleats", Name = "Ink Pleats", Slot = "Legs", Rarity = "Rare", Set = "PawPrint", PassId = 0 },
+	{ Id = "Feet_PawRunners", Name = "Paw Runners", Slot = "Feet", Rarity = "Rare", Set = "PawPrint", PassId = 0 },
+	{ Id = "Back_CatBag", Name = "Cat Bag", Slot = "Back", Rarity = "Epic", Set = "PawPrint", PassId = 0 },
+	{ Id = "Head_BlossomPin", Name = "Blossom Hairpin", Slot = "Head", Rarity = "Epic", Set = "VioletBlossom", PassId = 0 },
+	{ Id = "Hair_VioletCascade", Name = "Violet Cascade", Slot = "Hair", Rarity = "Legendary", Set = "VioletBlossom", Price = 149, PassId = 0 },
+	{ Id = "Outfit_Blossom", Name = "Blossom Kimono", Slot = "Outfit", Rarity = "Legendary", Set = "VioletBlossom", PassId = 0 },
+	{ Id = "Legs_BlossomPleats", Name = "Blossom Pleats", Slot = "Legs", Rarity = "Epic", Set = "VioletBlossom", PassId = 0 },
+	{ Id = "Feet_BlossomBoots", Name = "Blossom Boots", Slot = "Feet", Rarity = "Epic", Set = "VioletBlossom", PassId = 0 },
+	{ Id = "Back_BlossomTrain", Name = "Blossom Bow", Slot = "Back", Rarity = "Legendary", Set = "VioletBlossom", PassId = 0 },
+	{ Id = "Head_NeonCat", Name = "Neon Cat Headset", Slot = "Head", Rarity = "Epic", Set = "NeonEncore", PassId = 0 },
+	{ Id = "Hair_NeonBob", Name = "Neon Bob", Slot = "Hair", Rarity = "Epic", Set = "NeonEncore", Price = 99, PassId = 0 },
+	{ Id = "Outfit_NeonBomber", Name = "Encore Bomber", Slot = "Outfit", Rarity = "Legendary", Set = "NeonEncore", PassId = 0 },
+	{ Id = "Legs_NeonShorts", Name = "Encore Shorts", Slot = "Legs", Rarity = "Rare", Set = "NeonEncore", PassId = 0 },
+	{ Id = "Feet_NeonBoots", Name = "Encore Boots", Slot = "Feet", Rarity = "Epic", Set = "NeonEncore", PassId = 0 },
+	{ Id = "Back_NeonGuitar", Name = "Neon Guitar", Slot = "Back", Rarity = "Legendary", Set = "NeonEncore", PassId = 0 },
+	{ Id = "Hand_NeonPhone", Name = "Backstage Phone", Slot = "Hand", Rarity = "Epic", Set = "NeonEncore", PassId = 0 },
+	{ Id = "Head_RamHorns", Name = "Rose Ram Horns", Slot = "Head", Rarity = "Epic", Set = "GothicLamb", PassId = 0 },
+	{ Id = "Hair_RoseLamb", Name = "Rose Lamb Waves", Slot = "Hair", Rarity = "Legendary", Set = "GothicLamb", Price = 149, PassId = 0 },
+	{ Id = "Outfit_GothicLace", Name = "Gothic Lace Top", Slot = "Outfit", Rarity = "Legendary", Set = "GothicLamb", PassId = 0 },
+	{ Id = "Legs_GothicRuffle", Name = "Gothic Ruffles", Slot = "Legs", Rarity = "Epic", Set = "GothicLamb", PassId = 0 },
+	{ Id = "Feet_GothicJanes", Name = "Platform Mary Janes", Slot = "Feet", Rarity = "Rare", Set = "GothicLamb", PassId = 0 },
+	{ Id = "Back_LambTail", Name = "Ribbon Lamb Tail", Slot = "Back", Rarity = "Epic", Set = "GothicLamb", PassId = 0 },
+	{ Id = "Neck_PinkPhones", Name = "Pink Headphones", Slot = "Neck", Rarity = "Rare", Set = "ButterflyDenim", PassId = 0 },
+	{ Id = "Hair_LavenderBob", Name = "Lavender Bob", Slot = "Hair", Rarity = "Epic", Set = "ButterflyDenim", Price = 99, PassId = 0 },
+	{ Id = "Outfit_RoseCardigan", Name = "Rose Cardigan", Slot = "Outfit", Rarity = "Epic", Set = "ButterflyDenim", PassId = 0 },
+	{ Id = "Legs_DenimPleats", Name = "Butterfly Denim Skirt", Slot = "Legs", Rarity = "Epic", Set = "ButterflyDenim", PassId = 0 },
+	{ Id = "Feet_ButterflyKicks", Name = "Butterfly Kicks", Slot = "Feet", Rarity = "Epic", Set = "ButterflyDenim", PassId = 0 },
+	{ Id = "Hair_HoneyTail", Name = "Honey Side Tail", Slot = "Hair", Rarity = "Epic", Set = "AfterSchool", Price = 99, PassId = 0 },
+	{ Id = "Outfit_OatCardigan", Name = "Oat Cardigan", Slot = "Outfit", Rarity = "Epic", Set = "AfterSchool", PassId = 0 },
+	{ Id = "Legs_PlaidPleats", Name = "Plaid Pleats", Slot = "Legs", Rarity = "Rare", Set = "AfterSchool", PassId = 0 },
+	{ Id = "Feet_SlouchSocks", Name = "Slouch Socks", Slot = "Feet", Rarity = "Rare", Set = "AfterSchool", PassId = 0 },
+	{ Id = "Back_NavyPack", Name = "Navy School Bag", Slot = "Back", Rarity = "Rare", Set = "AfterSchool", PassId = 0 },
+	{ Id = "Hand_StreetBall", Name = "Street Ball", Slot = "Hand", Rarity = "Rare", Set = "AfterSchool", PassId = 0 },
+	{ Id = "Head_OniSet", Name = "Oni Headset", Slot = "Head", Rarity = "Epic", Set = "SnowOni", PassId = 0 },
+	{ Id = "Face_InkMask", Name = "Ink Mask", Slot = "Face", Rarity = "Rare", Set = "SnowOni", PassId = 0 },
+	{ Id = "Hair_SnowVeil", Name = "Snow Veil", Slot = "Hair", Rarity = "Legendary", Set = "SnowOni", Price = 149, PassId = 0 },
+	{ Id = "Outfit_OniCloak", Name = "Snow Oni Jacket", Slot = "Outfit", Rarity = "Legendary", Set = "SnowOni", PassId = 0 },
+	{ Id = "Back_OniCape", Name = "Snow Oni Cape", Slot = "Back", Rarity = "Legendary", Set = "SnowOni", PassId = 0 },
+	{ Id = "Legs_OniWraps", Name = "Snow Oni Coat Skirt", Slot = "Legs", Rarity = "Epic", Set = "SnowOni", PassId = 0 },
+	{ Id = "Feet_OniGreaves", Name = "Snow Oni Greaves", Slot = "Feet", Rarity = "Epic", Set = "SnowOni", PassId = 0 },
+	{ Id = "Hair_PlumBlossom", Name = "Plum Blossom Tails", Slot = "Hair", Rarity = "Legendary", Price = 149, PassId = 0 },
+	{ Id = "Hair_GoldenWaves", Name = "Golden Waves", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_LilacTwins", Name = "Lilac Twin Tails", Slot = "Hair", Rarity = "Legendary", Price = 149, PassId = 0 },
+	{ Id = "Hair_WindPonytail", Name = "Wind Ponytail", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_ScarletRibbon", Name = "Scarlet Ribbon", Slot = "Hair", Rarity = "Legendary", Price = 149, PassId = 0 },
+	{ Id = "Hair_AshenShag", Name = "Ashen Shag", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_ValkyrieBraids", Name = "Valkyrie Braids", Slot = "Hair", Rarity = "Legendary", Price = 149, PassId = 0 },
+	{ Id = "Hair_SpikedFade", Name = "Spiked Fade", Slot = "Hair", Rarity = "Rare", Price = 49, PassId = 0 },
+	{ Id = "Hair_RoseSweep", Name = "Rose Sweep", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_FrostWolf", Name = "Frost Wolf", Slot = "Hair", Rarity = "Legendary", Price = 149, PassId = 0 },
+	{ Id = "Hair_DollCurls", Name = "Doll Curls", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_LionMane", Name = "Lion Mane", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_SilverSage", Name = "Silver Sage", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_TideLocs", Name = "Tide Locs", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_HeartTwins", Name = "Heart Twin Tails", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_StormShag", Name = "Storm Shag", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_InkMess", Name = "Ink Mess", Slot = "Hair", Rarity = "Epic", Set = "ChainStreet", Price = 99, PassId = 0 },
+	{ Id = "Outfit_ChainStreet", Name = "Chain Street Hoodie", Slot = "Outfit", Rarity = "Epic", Set = "ChainStreet", PassId = 0 },
+	{ Id = "Legs_ChainCargo", Name = "Chain Cargos", Slot = "Legs", Rarity = "Rare", Set = "ChainStreet", PassId = 0 },
+	{ Id = "Feet_ChainTops", Name = "Chain High Tops", Slot = "Feet", Rarity = "Rare", Set = "ChainStreet", PassId = 0 },
+	{ Id = "Outfit_CatNap", Name = "Cat Nap Hoodie", Slot = "Outfit", Rarity = "Epic", Set = "CatNap", PassId = 0 },
+	{ Id = "Legs_PlumPleats", Name = "Starry Pleats", Slot = "Legs", Rarity = "Rare", Set = "CatNap", PassId = 0 },
+	{ Id = "Feet_RainbowKicks", Name = "Rainbow Sneakers", Slot = "Feet", Rarity = "Epic", Set = "CatNap", PassId = 0 },
+	{ Id = "Head_PinkCatCap", Name = "Pink Cat Cap", Slot = "Head", Rarity = "Epic", Set = "AlleyCat", PassId = 0 },
+	{ Id = "Outfit_TieDye", Name = "Tie-Dye Hoodie", Slot = "Outfit", Rarity = "Epic", Set = "AlleyCat", PassId = 0 },
+	{ Id = "Legs_RippedJeans", Name = "Ripped Jeans", Slot = "Legs", Rarity = "Rare", Set = "AlleyCat", PassId = 0 },
+	{ Id = "Feet_RoseRunners", Name = "Rose Runners", Slot = "Feet", Rarity = "Rare", Set = "AlleyCat", PassId = 0 },
+	{ Id = "Back_AlleyTail", Name = "Tabby Tail", Slot = "Back", Rarity = "Rare", Set = "AlleyCat", PassId = 0 },
+	{ Id = "Hair_MochaWaves", Name = "Mocha Waves", Slot = "Hair", Rarity = "Epic", Set = "LazySunday", Price = 99, PassId = 0 },
+	{ Id = "Outfit_LazySunday", Name = "Lazy Sunday Zip-Up", Slot = "Outfit", Rarity = "Epic", Set = "LazySunday", PassId = 0 },
+	{ Id = "Legs_LazyJoggers", Name = "Lazy Joggers", Slot = "Legs", Rarity = "Rare", Set = "LazySunday", PassId = 0 },
+	{ Id = "Feet_BunnySlippers", Name = "Bunny Slippers", Slot = "Feet", Rarity = "Epic", Set = "LazySunday", PassId = 0 },
+	{ Id = "Head_PixelPal", Name = "Pixel Pal Helmet", Slot = "Head", Rarity = "Legendary", Set = "PixelPal", PassId = 0 },
+	{ Id = "Outfit_PixelPal", Name = "Pixel Pal Jacket", Slot = "Outfit", Rarity = "Legendary", Set = "PixelPal", PassId = 0 },
+	{ Id = "Legs_PixelPal", Name = "Pixel Pal Plating", Slot = "Legs", Rarity = "Epic", Set = "PixelPal", PassId = 0 },
+	{ Id = "Feet_PixelBoots", Name = "Pixel Boots", Slot = "Feet", Rarity = "Epic", Set = "PixelPal", PassId = 0 },
+	{ Id = "Back_PlugTail", Name = "Plug Tail", Slot = "Back", Rarity = "Rare", Set = "PixelPal", PassId = 0 },
+	{ Id = "Head_MoonBeret", Name = "Moon Beret", Slot = "Head", Rarity = "Rare", Set = "MoonIdol", PassId = 0 },
+	{ Id = "Hair_MoonBraids", Name = "Moon Braids", Slot = "Hair", Rarity = "Legendary", Set = "MoonIdol", Price = 149, PassId = 0 },
+	{ Id = "Outfit_MoonIdol", Name = "Moon Idol Blazer", Slot = "Outfit", Rarity = "Legendary", Set = "MoonIdol", PassId = 0 },
+	{ Id = "Legs_MoonRuffles", Name = "Moon Ruffles", Slot = "Legs", Rarity = "Epic", Set = "MoonIdol", PassId = 0 },
+	{ Id = "Feet_MoonBoots", Name = "Moon Idol Boots", Slot = "Feet", Rarity = "Epic", Set = "MoonIdol", PassId = 0 },
+	{ Id = "Hair_CreamPup", Name = "Cream Pup", Slot = "Hair", Rarity = "Legendary", Set = "PufferPup", Price = 149, PassId = 0 },
+	{ Id = "Outfit_PufferPup", Name = "Puffer Pup Jacket", Slot = "Outfit", Rarity = "Legendary", Set = "PufferPup", PassId = 0 },
+	{ Id = "Legs_PupShorts", Name = "Pup Shorts", Slot = "Legs", Rarity = "Rare", Set = "PufferPup", PassId = 0 },
+	{ Id = "Feet_DripKicks", Name = "Drip Kicks", Slot = "Feet", Rarity = "Epic", Set = "PufferPup", PassId = 0 },
+	{ Id = "Back_CreamTail", Name = "Cream Tail", Slot = "Back", Rarity = "Rare", Set = "PufferPup", PassId = 0 },
+	{ Id = "Hair_ImpTwins", Name = "Imp Twin Tails", Slot = "Hair", Rarity = "Legendary", Set = "CheckeredImp", Price = 149, PassId = 0 },
+	{ Id = "Outfit_CheckeredImp", Name = "Imp Sweater", Slot = "Outfit", Rarity = "Legendary", Set = "CheckeredImp", PassId = 0 },
+	{ Id = "Legs_HeartSkirt", Name = "Mint Heart Skirt", Slot = "Legs", Rarity = "Epic", Set = "CheckeredImp", PassId = 0 },
+	{ Id = "Feet_ImpSteps", Name = "Imp Steps", Slot = "Feet", Rarity = "Epic", Set = "CheckeredImp", PassId = 0 },
+	{ Id = "Back_ImpTail", Name = "Imp Tail", Slot = "Back", Rarity = "Rare", Set = "CheckeredImp", PassId = 0 },
+	{ Id = "Hair_RoseCurls", Name = "Rose Curls", Slot = "Hair", Rarity = "Legendary", Set = "BlushTech", Price = 149, PassId = 0 },
+	{ Id = "Outfit_BlushTech", Name = "Blush Tech Jacket", Slot = "Outfit", Rarity = "Epic", Set = "BlushTech", PassId = 0 },
+	{ Id = "Legs_BlushCargo", Name = "Blush Cargos", Slot = "Legs", Rarity = "Epic", Set = "BlushTech", PassId = 0 },
+	{ Id = "Feet_BlushTread", Name = "Blush Treads", Slot = "Feet", Rarity = "Rare", Set = "BlushTech", PassId = 0 },
+	{ Id = "Head_TideBand", Name = "Tide Headband", Slot = "Head", Rarity = "Epic", Set = "TideMaid", PassId = 0 },
+	{ Id = "Hair_TideBob", Name = "Tide Bob", Slot = "Hair", Rarity = "Epic", Set = "TideMaid", Price = 99, PassId = 0 },
+	{ Id = "Outfit_TideMaid", Name = "Tide Maid Dress", Slot = "Outfit", Rarity = "Legendary", Set = "TideMaid", PassId = 0 },
+	{ Id = "Legs_TideSkirt", Name = "Tide Apron Skirt", Slot = "Legs", Rarity = "Epic", Set = "TideMaid", PassId = 0 },
+	{ Id = "Feet_TideBoots", Name = "Tide Boots", Slot = "Feet", Rarity = "Rare", Set = "TideMaid", PassId = 0 },
+	{ Id = "Back_OrcaTail", Name = "Orca Tail", Slot = "Back", Rarity = "Epic", Set = "TideMaid", PassId = 0 },
+	{ Id = "Head_PatchBunny", Name = "Patch Bunny Hat", Slot = "Head", Rarity = "Epic", Set = "PatchBunny", PassId = 0 },
+	{ Id = "Outfit_PatchBunny", Name = "Patchwork Cardigan", Slot = "Outfit", Rarity = "Epic", Set = "PatchBunny", PassId = 0 },
+	{ Id = "Legs_PatchPleats", Name = "Patchwork Pleats", Slot = "Legs", Rarity = "Rare", Set = "PatchBunny", PassId = 0 },
+	{ Id = "Feet_PatchBoots", Name = "Argyle Boots", Slot = "Feet", Rarity = "Epic", Set = "PatchBunny", PassId = 0 },
+	{ Id = "Hair_IvoryFox", Name = "Ivory Fox", Slot = "Hair", Rarity = "Legendary", Set = "IvoryFox", Price = 149, PassId = 0 },
+	{ Id = "Outfit_IvoryFox", Name = "Ivory Fox Corset", Slot = "Outfit", Rarity = "Epic", Set = "IvoryFox", PassId = 0 },
+	{ Id = "Legs_IvoryRuffles", Name = "Ivory Ruffles", Slot = "Legs", Rarity = "Epic", Set = "IvoryFox", PassId = 0 },
+	{ Id = "Feet_IvoryBoots", Name = "Ivory Lace Boots", Slot = "Feet", Rarity = "Rare", Set = "IvoryFox", PassId = 0 },
+	{ Id = "Back_IvoryTail", Name = "Ivory Fox Tail", Slot = "Back", Rarity = "Legendary", Set = "IvoryFox", PassId = 0 },
+	{ Id = "Hand_LaceParasol", Name = "Lace Parasol", Slot = "Hand", Rarity = "Legendary", Set = "IvoryFox", PassId = 0 },
+	{ Id = "Hair_CocoaPup", Name = "Cocoa Pup", Slot = "Hair", Rarity = "Legendary", Set = "CocoaPup", Price = 149, PassId = 0 },
+	{ Id = "Neck_BoneCollar", Name = "Bone Collar", Slot = "Neck", Rarity = "Uncommon", Set = "CocoaPup", PassId = 0 },
+	{ Id = "Outfit_CocoaPup", Name = "Cocoa Pup Sweater", Slot = "Outfit", Rarity = "Epic", Set = "CocoaPup", PassId = 0 },
+	{ Id = "Legs_StarCargo", Name = "Star Cargos", Slot = "Legs", Rarity = "Rare", Set = "CocoaPup", PassId = 0 },
+	{ Id = "Hair_HimeVeil", Name = "Hime Veil", Slot = "Hair", Rarity = "Epic", Set = "CraneFestival", Price = 99, PassId = 0 },
+	{ Id = "Outfit_CraneFestival", Name = "Crane Festival Top", Slot = "Outfit", Rarity = "Legendary", Set = "CraneFestival", PassId = 0 },
+	{ Id = "Legs_CranePanels", Name = "Crane Panels", Slot = "Legs", Rarity = "Epic", Set = "CraneFestival", PassId = 0 },
+	{ Id = "Feet_CraneSteps", Name = "Crane Sandals", Slot = "Feet", Rarity = "Epic", Set = "CraneFestival", PassId = 0 },
+	{ Id = "Hair_NightshadeFall", Name = "Nightshade Fall", Slot = "Hair", Rarity = "Legendary", Set = "NightshadeDuke", Price = 149, PassId = 0 },
+	{ Id = "Outfit_NightshadeDuke", Name = "Nightshade Coat", Slot = "Outfit", Rarity = "Legendary", Set = "NightshadeDuke", PassId = 0 },
+	{ Id = "Legs_NightshadeDuke", Name = "Nightshade Trousers", Slot = "Legs", Rarity = "Epic", Set = "NightshadeDuke", PassId = 0 },
+	{ Id = "Feet_NightshadeBoots", Name = "Nightshade Boots", Slot = "Feet", Rarity = "Rare", Set = "NightshadeDuke", PassId = 0 },
+	{ Id = "Hair_InkCrop", Name = "Ink Crop", Slot = "Hair", Rarity = "Rare", Set = "IvoryCommander", Price = 49, PassId = 0 },
+	{ Id = "Outfit_IvoryCommander", Name = "Ivory Commander Coat", Slot = "Outfit", Rarity = "Legendary", Set = "IvoryCommander", PassId = 0 },
+	{ Id = "Legs_IvoryCommander", Name = "Ivory Commander Trousers", Slot = "Legs", Rarity = "Epic", Set = "IvoryCommander", PassId = 0 },
+	{ Id = "Feet_IvoryCommander", Name = "Ivory Commander Boots", Slot = "Feet", Rarity = "Rare", Set = "IvoryCommander", PassId = 0 },
+	{ Id = "Hair_InkSpikes", Name = "Ink Spikes", Slot = "Hair", Rarity = "Epic", Set = "MidnightRider", Price = 99, PassId = 0 },
+	{ Id = "Outfit_MidnightRider", Name = "Midnight Rider Jacket", Slot = "Outfit", Rarity = "Epic", Set = "MidnightRider", PassId = 0 },
+	{ Id = "Legs_MidnightCargo", Name = "Midnight Cargos", Slot = "Legs", Rarity = "Rare", Set = "MidnightRider", PassId = 0 },
+	{ Id = "Feet_MidnightBoots", Name = "Midnight Boots", Slot = "Feet", Rarity = "Rare", Set = "MidnightRider", PassId = 0 },
+	{ Id = "Hair_InkCurls", Name = "Ink Curls", Slot = "Hair", Rarity = "Epic", Set = "ShadowRunner", Price = 99, PassId = 0 },
+	{ Id = "Face_ShadowScarf", Name = "Shadow Scarf", Slot = "Face", Rarity = "Rare", Set = "ShadowRunner", PassId = 0 },
+	{ Id = "Outfit_ShadowRunner", Name = "Shadow Runner Jacket", Slot = "Outfit", Rarity = "Epic", Set = "ShadowRunner", PassId = 0 },
+	{ Id = "Legs_ShadowJoggers", Name = "Shadow Joggers", Slot = "Legs", Rarity = "Rare", Set = "ShadowRunner", PassId = 0 },
+	{ Id = "Feet_ShadowTops", Name = "Shadow High Tops", Slot = "Feet", Rarity = "Rare", Set = "ShadowRunner", PassId = 0 },
+	{ Id = "Hair_CloudFluff", Name = "Cloud Fluff", Slot = "Hair", Rarity = "Epic", Set = "CloudOveralls", Price = 99, PassId = 0 },
+	{ Id = "Outfit_CloudBib", Name = "Cloud Overalls", Slot = "Outfit", Rarity = "Epic", Set = "CloudOveralls", PassId = 0 },
+	{ Id = "Legs_CloudShorts", Name = "Cloud Shorts", Slot = "Legs", Rarity = "Rare", Set = "CloudOveralls", PassId = 0 },
+	{ Id = "Feet_CloudSlouch", Name = "Cloud Slouch Socks", Slot = "Feet", Rarity = "Rare", Set = "CloudOveralls", PassId = 0 },
+	{ Id = "Head_KittyTrapper", Name = "Kitty Trapper Hat", Slot = "Head", Rarity = "Legendary", Set = "KittyTrapper", PassId = 0 },
+	{ Id = "Hair_LilacCurls", Name = "Lilac Curls", Slot = "Hair", Rarity = "Legendary", Set = "KittyTrapper", Price = 149, PassId = 0 },
+	{ Id = "Outfit_RoseZip", Name = "Rose Zip Hoodie", Slot = "Outfit", Rarity = "Rare", Set = "KittyTrapper", PassId = 0 },
+	{ Id = "Hair_GhostFish", Name = "Ghost Fish", Slot = "Hair", Rarity = "Legendary", Set = "GhostFish", Price = 149, PassId = 0 },
+	{ Id = "Outfit_GhostFish", Name = "Ghost Fish Hoodie", Slot = "Outfit", Rarity = "Legendary", Set = "GhostFish", PassId = 0 },
+	{ Id = "Legs_GhostWraps", Name = "Ghost Wraps", Slot = "Legs", Rarity = "Epic", Set = "GhostFish", PassId = 0 },
+	{ Id = "Feet_GhostPlatforms", Name = "Ghost Platforms", Slot = "Feet", Rarity = "Epic", Set = "GhostFish", PassId = 0 },
+	{ Id = "Back_GhostTail", Name = "Ghost Tail", Slot = "Back", Rarity = "Rare", Set = "GhostFish", PassId = 0 },
+	{ Id = "Hair_ScarletBob", Name = "Scarlet Bob", Slot = "Hair", Rarity = "Epic", Set = "ScarletCourier", Price = 99, PassId = 0 },
+	{ Id = "Outfit_ScarletCourier", Name = "Scarlet Courier Coat", Slot = "Outfit", Rarity = "Legendary", Set = "ScarletCourier", PassId = 0 },
+	{ Id = "Legs_CourierHalfcoat", Name = "Courier Half Coat", Slot = "Legs", Rarity = "Epic", Set = "ScarletCourier", PassId = 0 },
+	{ Id = "Feet_CourierBoots", Name = "Courier Boots", Slot = "Feet", Rarity = "Rare", Set = "ScarletCourier", PassId = 0 },
+	{ Id = "Head_NightRabbit", Name = "Night Rabbit Hood", Slot = "Head", Rarity = "Epic", Set = "NightRabbit", PassId = 0 },
+	{ Id = "Outfit_NightRabbit", Name = "Night Rabbit Romper", Slot = "Outfit", Rarity = "Epic", Set = "NightRabbit", PassId = 0 },
+	{ Id = "Hair_WildTail", Name = "Wild Tail", Slot = "Hair", Rarity = "Legendary", Set = "RoseThorn", Price = 149, PassId = 0 },
+	{ Id = "Outfit_RoseThorn", Name = "Rose Thorn Top", Slot = "Outfit", Rarity = "Epic", Set = "RoseThorn", PassId = 0 },
+	{ Id = "Legs_ThornFlares", Name = "Thorn Flares", Slot = "Legs", Rarity = "Epic", Set = "RoseThorn", PassId = 0 },
+	{ Id = "Head_TeddyHood", Name = "Teddy Hood", Slot = "Head", Rarity = "Epic", Set = "TeddyCape", PassId = 0 },
+	{ Id = "Hair_TeddyWaves", Name = "Teddy Waves", Slot = "Hair", Rarity = "Epic", Set = "TeddyCape", Price = 99, PassId = 0 },
+	{ Id = "Outfit_TeddyCape", Name = "Teddy Cape", Slot = "Outfit", Rarity = "Epic", Set = "TeddyCape", PassId = 0 },
+	{ Id = "Legs_DenimPinafore", Name = "Denim Pinafore", Slot = "Legs", Rarity = "Rare", Set = "TeddyCape", PassId = 0 },
+	{ Id = "Head_SpikeCat", Name = "Spiked Cat Headphones", Slot = "Head", Rarity = "Epic", PassId = 0 },
+	{ Id = "Head_StrawberryCap", Name = "Strawberry Cap", Slot = "Head", Rarity = "Epic", PassId = 0 },
+	{ Id = "Outfit_WebCorset", Name = "Web Corset", Slot = "Outfit", Rarity = "Epic", PassId = 0 },
+	{ Id = "Outfit_PlushCardigan", Name = "Plush Cardigan", Slot = "Outfit", Rarity = "Epic", PassId = 0 },
+	{ Id = "Hair_RavenSpikes", Name = "Raven Spikes", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_CopperSweep", Name = "Copper Sweep", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_RoninTail", Name = "Ronin Tail", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_EmberCut", Name = "Ember Cut", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_SplitDye", Name = "Split Dye", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	{ Id = "Hair_MintTail", Name = "Mint Tail", Slot = "Hair", Rarity = "Epic", Price = 99, PassId = 0 },
+	-- Only from the season pass (see Seasons).
+	{ Id = "Hair_RavenCrop", Name = "Raven Crop", Slot = "Hair", Rarity = "Epic", Season = 1, PassId = 0 },
+	{ Id = "Outfit_CrimsonCount", Name = "Crimson Count Coat", Slot = "Outfit", Rarity = "Legendary", Season = 1, PassId = 0 },
+	{ Id = "Legs_CrimsonCount", Name = "Crimson Count Trousers", Slot = "Legs", Rarity = "Epic", Season = 1, PassId = 0 },
+	{ Id = "Feet_CrimsonBoots", Name = "Crimson Count Boots", Slot = "Feet", Rarity = "Epic", Season = 1, PassId = 0 },
+	{ Id = "Back_CountCape", Name = "Crimson Count Cape", Slot = "Back", Rarity = "Legendary", Season = 1, PassId = 0 },
+	{ Id = "Hair_FrostSpikes", Name = "Frost Spikes", Slot = "Hair", Rarity = "Epic", Season = 1, PassId = 0 },
+	{ Id = "Outfit_AzureDrake", Name = "Azure Drake Jacket", Slot = "Outfit", Rarity = "Legendary", Season = 1, PassId = 0 },
+	{ Id = "Legs_DrakeStraps", Name = "Azure Drake Trousers", Slot = "Legs", Rarity = "Epic", Season = 1, PassId = 0 },
+	{ Id = "Feet_DrakeRunners", Name = "Azure Drake Runners", Slot = "Feet", Rarity = "Epic", Season = 1, PassId = 0 },
+	{ Id = "Back_DrakeTail", Name = "Azure Drake Tail", Slot = "Back", Rarity = "Legendary", Season = 1, PassId = 0 },
+	{ Id = "Hand_DrakeBlade", Name = "Azure Drake Blade", Slot = "Hand", Rarity = "Legendary", Season = 1, PassId = 0 },
+	{ Id = "Hair_CrystalBraids", Name = "Crystal Braids", Slot = "Hair", Rarity = "Legendary", Season = 1, PassId = 0 },
+	{ Id = "Outfit_LotusPaladin", Name = "Lotus Paladin Armor", Slot = "Outfit", Rarity = "Legendary", Season = 1, PassId = 0 },
+	{ Id = "Legs_LotusGown", Name = "Lotus Paladin Gown", Slot = "Legs", Rarity = "Legendary", Season = 1, PassId = 0 },
+	{ Id = "Feet_LotusGreaves", Name = "Lotus Paladin Greaves", Slot = "Feet", Rarity = "Epic", Season = 1, PassId = 0 },
+	{ Id = "Hand_LotusStaff", Name = "Lotus Paladin Staff", Slot = "Hand", Rarity = "Legendary", Season = 1, PassId = 0 },
+}
+-- Outfit sets. The shop sells all pieces of a set together for Dust, which is less than the pieces cost one by one, and gets
+-- cheaper with every piece the player already has. To sell one for Robux, create a game pass for it and paste its id into PassId.
+-- Price is what is shown until then. Each piece can also be found or bought by itself.
+GameConfig.Sets = {
+	{ Id = "SugarBunny", Name = "Sugar Bunny", Dust = 5500, Price = 349, PassId = 0 },
+	{ Id = "PawPrint", Name = "Paw Print", Dust = 3200, Price = 229, PassId = 0 },
+	{ Id = "VioletBlossom", Name = "Violet Blossom", Dust = 9200, Price = 599, PassId = 0 },
+	{ Id = "NeonEncore", Name = "Neon Encore", Dust = 8000, Price = 499, PassId = 0 },
+	{ Id = "GothicLamb", Name = "Gothic Lamb", Dust = 7200, Price = 449, PassId = 0 },
+	{ Id = "ButterflyDenim", Name = "Butterfly Denim", Dust = 3600, Price = 249, PassId = 0 },
+	{ Id = "AfterSchool", Name = "After School", Dust = 2800, Price = 199, PassId = 0 },
+	{ Id = "SnowOni", Name = "Snow Oni", Dust = 9500, Price = 599, PassId = 0 },
+	{ Id = "ChainStreet", Name = "Chain Street", Dust = 2200, Price = 149, PassId = 0 },
+	{ Id = "CatNap", Name = "Cat Nap", Dust = 1900, Price = 99, PassId = 0 },
+	{ Id = "AlleyCat", Name = "Alley Cat", Dust = 2500, Price = 149, PassId = 0 },
+	{ Id = "LazySunday", Name = "Lazy Sunday", Dust = 2800, Price = 199, PassId = 0 },
+	{ Id = "PixelPal", Name = "Pixel Pal", Dust = 6500, Price = 399, PassId = 0 },
+	{ Id = "MoonIdol", Name = "Moon Idol", Dust = 6500, Price = 399, PassId = 0 },
+	{ Id = "PufferPup", Name = "Puffer Pup", Dust = 6000, Price = 399, PassId = 0 },
+	{ Id = "CheckeredImp", Name = "Checkered Imp", Dust = 6500, Price = 399, PassId = 0 },
+	{ Id = "BlushTech", Name = "Blush Tech", Dust = 4200, Price = 249, PassId = 0 },
+	{ Id = "TideMaid", Name = "Tide Maid", Dust = 5900, Price = 349, PassId = 0 },
+	{ Id = "PatchBunny", Name = "Patch Bunny", Dust = 2800, Price = 199, PassId = 0 },
+	{ Id = "IvoryFox", Name = "Ivory Fox", Dust = 8800, Price = 549, PassId = 0 },
+	{ Id = "CocoaPup", Name = "Cocoa Pup", Dust = 3500, Price = 199, PassId = 0 },
+	{ Id = "CraneFestival", Name = "Crane Festival", Dust = 4800, Price = 299, PassId = 0 },
+	{ Id = "NightshadeDuke", Name = "Nightshade Duke", Dust = 5700, Price = 349, PassId = 0 },
+	{ Id = "IvoryCommander", Name = "Ivory Commander", Dust = 3700, Price = 249, PassId = 0 },
+	{ Id = "MidnightRider", Name = "Midnight Rider", Dust = 2200, Price = 149, PassId = 0 },
+	{ Id = "ShadowRunner", Name = "Shadow Runner", Dust = 2500, Price = 149, PassId = 0 },
+	{ Id = "CloudOveralls", Name = "Cloud Overalls", Dust = 2200, Price = 149, PassId = 0 },
+	{ Id = "KittyTrapper", Name = "Kitty Trapper", Dust = 4900, Price = 299, PassId = 0 },
+	{ Id = "GhostFish", Name = "Ghost Fish", Dust = 6500, Price = 399, PassId = 0 },
+	{ Id = "ScarletCourier", Name = "Scarlet Courier", Dust = 4200, Price = 249, PassId = 0 },
+	{ Id = "NightRabbit", Name = "Night Rabbit", Dust = 1700, Price = 99, PassId = 0 },
+	{ Id = "RoseThorn", Name = "Rose and Thorn", Dust = 4000, Price = 249, PassId = 0 },
+	{ Id = "TeddyCape", Name = "Teddy Cape", Dust = 2800, Price = 199, PassId = 0 },
 }
 -- A chest appears somewhere in the player's zone, First seconds after they arrive in the game and then every Every seconds. It
--- stays for Lifetime seconds, only its owner sees it, and the vac pet leaves it alone. Bosses drop an accessory with
--- BossChance. Odds are how often each rarity comes compared with the others, for every accessory of it. A repeat gives
--- RepeatDust times its price.
+-- stays for Lifetime seconds, only its owner sees it, and the vac pet leaves it alone. Bosses drop an outfit piece with
+-- BossChance. Odds are how often each rarity comes compared with the others, for every piece of it. Hairstyles and pieces of sets
+-- come only SetShare times as often. A repeat gives RepeatDust times its price.
 GameConfig.Chests = {
-	First = 120, Every = 480, Lifetime = 180, BossChance = 0.06, RepeatDust = 0.2,
+	First = 120, Every = 480, Lifetime = 180, BossChance = 0.06, RepeatDust = 0.2, SetShare = 0.25,
 	Odds = { Uncommon = 10, Rare = 6, Epic = 3, Legendary = 1 },
 	Price = { Uncommon = 200, Rare = 600, Epic = 1800, Legendary = 5000 }, -- in dust
+}
+
+-- The season pass. The last season in the list is the one that runs, until Ends (seconds since 1970, in UTC). Players get points for
+-- fighting and for daily missions, and every TierPoints points open the next tier. The Free rewards are for everyone, the ones under
+-- Pass for those who bought it. Whoever buys it late gets everything up to their tier. Pass rewards are looks and dust only: nothing
+-- that helps in a fight, and nothing random. Pieces with that Season in GameConfig.Accessories come from nowhere else.
+-- To sell it, create a developer product in the Creator Dashboard and paste its id into ProductId. 1000 Robux are what $9.99 buys.
+-- For a new season add one to the end of the list, with a new Id, its own product and a new date. What players did not collect from
+-- the old one is given to them.
+GameConfig.Seasons = {
+	{ Id = 1, Name = "Crimson Moon", Ends = 1801440000, ProductId = 0, Price = 1000, TierPoints = 1000, Rewards = {
+		{ Free = { Kind = "Dust", Amount = 100 }, Pass = { Kind = "Outfit", Id = "Hair_RavenCrop" } },
+		{ Free = { Kind = "Tickets", Amount = 1 }, Pass = { Kind = "Dust", Amount = 300 } },
+		{ Free = { Kind = "Dust", Amount = 100 }, Pass = { Kind = "Outfit", Id = "Feet_CrimsonBoots" } },
+		{ Free = { Kind = "Dust", Amount = 100 }, Pass = { Kind = "Dust", Amount = 300 } },
+		{ Free = { Kind = "Outfit", Id = "Head_StrawberryCap" }, Pass = { Kind = "Outfit", Id = "Legs_CrimsonCount" } },
+		{ Free = { Kind = "Tickets", Amount = 1 }, Pass = { Kind = "Dust", Amount = 300 } },
+		{ Free = { Kind = "Dust", Amount = 150 }, Pass = { Kind = "Dust", Amount = 300 } },
+		{ Free = { Kind = "Tickets", Amount = 1 }, Pass = { Kind = "Outfit", Id = "Back_CountCape" } },
+		{ Free = { Kind = "Dust", Amount = 150 }, Pass = { Kind = "Dust", Amount = 300 } },
+		{ Free = { Kind = "Outfit", Id = "Head_SpikeCat" }, Pass = { Kind = "Outfit", Id = "Outfit_CrimsonCount" } },
+		{ Free = { Kind = "Dust", Amount = 150 }, Pass = { Kind = "Outfit", Id = "Hair_FrostSpikes" } },
+		{ Free = { Kind = "Tickets", Amount = 2 }, Pass = { Kind = "Dust", Amount = 300 } },
+		{ Free = { Kind = "Dust", Amount = 150 }, Pass = { Kind = "Outfit", Id = "Feet_DrakeRunners" } },
+		{ Free = { Kind = "Dust", Amount = 150 }, Pass = { Kind = "Dust", Amount = 300 } },
+		{ Free = { Kind = "Outfit", Id = "Outfit_PlushCardigan" }, Pass = { Kind = "Outfit", Id = "Legs_DrakeStraps" } },
+		{ Free = { Kind = "Tickets", Amount = 2 }, Pass = { Kind = "Outfit", Id = "Back_DrakeTail" } },
+		{ Free = { Kind = "Dust", Amount = 200 }, Pass = { Kind = "Dust", Amount = 400 } },
+		{ Free = { Kind = "Tickets", Amount = 2 }, Pass = { Kind = "Outfit", Id = "Hand_DrakeBlade" } },
+		{ Free = { Kind = "Dust", Amount = 200 }, Pass = { Kind = "Dust", Amount = 400 } },
+		{ Free = { Kind = "Outfit", Id = "Outfit_WebCorset" }, Pass = { Kind = "Outfit", Id = "Outfit_AzureDrake" } },
+		{ Free = { Kind = "Dust", Amount = 200 }, Pass = { Kind = "Outfit", Id = "Hair_CrystalBraids" } },
+		{ Free = { Kind = "Tickets", Amount = 2 }, Pass = { Kind = "Dust", Amount = 400 } },
+		{ Free = { Kind = "Dust", Amount = 200 }, Pass = { Kind = "Outfit", Id = "Feet_LotusGreaves" } },
+		{ Free = { Kind = "Tickets", Amount = 3 }, Pass = { Kind = "Dust", Amount = 400 } },
+		{ Free = { Kind = "Outfit", Id = "Hair_EmberCut" }, Pass = { Kind = "Outfit", Id = "Legs_LotusGown" } },
+		{ Free = { Kind = "Dust", Amount = 250 }, Pass = { Kind = "Dust", Amount = 500 } },
+		{ Free = { Kind = "Tickets", Amount = 3 }, Pass = { Kind = "Outfit", Id = "Hand_LotusStaff" } },
+		{ Free = { Kind = "Dust", Amount = 250 }, Pass = { Kind = "Dust", Amount = 500 } },
+		{ Free = { Kind = "Tickets", Amount = 3 }, Pass = { Kind = "Dust", Amount = 500 } },
+		{ Free = { Kind = "Tickets", Amount = 10 }, Pass = { Kind = "Outfit", Id = "Outfit_LotusPaladin" } },
+	} },
+}
+-- Points for every minute with a fight in it and for each daily mission. Day by day, everyone gets the same Count missions.
+-- Stat is a counter in the player's data that has to grow by Need.
+GameConfig.SeasonPoints = { Minute = 10, Mission = 300 }
+GameConfig.Missions = {
+	Count = 3,
+	List = {
+		{ Id = "minutes", Stat = "minutes", Need = 30, Text = "Fight for 30 minutes" },
+		{ Id = "kills", Stat = "kills", Need = 400, Text = "Defeat 400 monsters" },
+		{ Id = "chests", Stat = "chests", Need = 2, Text = "Open 2 treasure chests" },
+		{ Id = "bosses", Stat = "bosses", Need = 5, Text = "Defeat 5 bosses" },
+		{ Id = "upgraded", Stat = "upgraded", Need = 25, Text = "Level up heroes 25 times" },
+	},
 }
 
 -- Every companion attacks once a second with a small critical chance before equipment.
@@ -271,34 +586,42 @@ GameConfig.GearSlots = {
 -- What each stat is called. Attack and Speed are bonuses to the base, Crit is added chance, CritDamage is added to what a
 -- critical hit does on top, and Cooldown is taken off the wait for abilities and ultimates.
 GameConfig.GearStats = { Attack = "attack", Speed = "attack speed", Crit = "crit chance", CritDamage = "crit damage", Cooldown = "cooldown" }
+GameConfig.GearShort = { Attack = "ATK", Speed = "ASD", Crit = "CRIT", CritDamage = "CDMG", Cooldown = "CDR" } -- the same where there is little room
 -- The kinds of equipment. Every slot has more than one, so each hero can be built for something else. Values is what each rarity gives.
 GameConfig.GearKinds = {
-	{ Id = "Weapon", Name = "Weapon", Slot = "Weapon", Stat = "Attack", Values = { Common = 0.1, Uncommon = 0.18, Rare = 0.3, Epic = 0.5, Legendary = 0.9, Mythic = 1.6 } },
-	{ Id = "Axe", Name = "War Axe", Slot = "Weapon", Stat = "CritDamage", Values = { Common = 0.25, Uncommon = 0.45, Rare = 0.75, Epic = 1.25, Legendary = 2.25, Mythic = 4 } },
-	{ Id = "Necklace", Name = "Necklace", Slot = "Necklace", Stat = "Crit", Values = { Common = 0.04, Uncommon = 0.07, Rare = 0.11, Epic = 0.17, Legendary = 0.25, Mythic = 0.4 } },
-	{ Id = "Ring", Name = "Ring", Slot = "Ring", Stat = "Attack", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.15, Epic = 0.25, Legendary = 0.45, Mythic = 0.8 } },
-	{ Id = "Signet", Name = "Signet", Slot = "Ring", Stat = "Crit", Values = { Common = 0.03, Uncommon = 0.05, Rare = 0.08, Epic = 0.12, Legendary = 0.18, Mythic = 0.28 } },
-	{ Id = "Charm", Name = "Charm", Slot = "Charm", Stat = "Speed", Values = { Common = 0.04, Uncommon = 0.07, Rare = 0.11, Epic = 0.17, Legendary = 0.28, Mythic = 0.45 } },
+	{ Id = "Weapon", Name = "Silver Sword", Grand = { Name = "Sunblade", Look = "Sunblade" }, Slot = "Weapon", Stat = "Attack", Values = { Common = 0.1, Uncommon = 0.18, Rare = 0.3, Epic = 0.5, Legendary = 0.9, Mythic = 1.6 } },
+	{ Id = "Axe", Name = "Night Cleaver", Grand = { Name = "Comet Blade", Look = "Comet" }, Slot = "Weapon", Stat = "CritDamage", Values = { Common = 0.25, Uncommon = 0.45, Rare = 0.75, Epic = 1.25, Legendary = 2.25, Mythic = 4 } },
+	{ Id = "Necklace", Name = "Diamond Necklace", Slot = "Necklace", Stat = "Crit", Values = { Common = 0.04, Uncommon = 0.07, Rare = 0.11, Epic = 0.17, Legendary = 0.25, Mythic = 0.4 } },
+	{ Id = "Ring", Name = "Sword Ring", Slot = "Ring", Stat = "Attack", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.15, Epic = 0.25, Legendary = 0.45, Mythic = 0.8 } },
+	{ Id = "Signet", Name = "Crystal Signet", Slot = "Ring", Stat = "Crit", Values = { Common = 0.03, Uncommon = 0.05, Rare = 0.08, Epic = 0.12, Legendary = 0.18, Mythic = 0.28 } },
+	{ Id = "Charm", Name = "Moonleaf Charm", Grand = { Name = "Phoenix Charm", Look = "Phoenix" }, Slot = "Charm", Stat = "Speed", Values = { Common = 0.04, Uncommon = 0.07, Rare = 0.11, Epic = 0.17, Legendary = 0.28, Mythic = 0.45 } },
 	{ Id = "Gloves", Name = "Gloves", Slot = "Gloves", Stat = "CritDamage", Values = { Common = 0.1, Uncommon = 0.18, Rare = 0.3, Epic = 0.5, Legendary = 0.9, Mythic = 1.6 } },
 	{ Id = "Relic", Name = "Hourglass", Slot = "Relic", Stat = "Cooldown", Values = { Common = 0.03, Uncommon = 0.05, Rare = 0.08, Epic = 0.12, Legendary = 0.18, Mythic = 0.27 } },
-	{ Id = "Dagger", Name = "Dagger", Slot = "Weapon", Stat = "Crit", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.14, Epic = 0.22, Legendary = 0.32, Mythic = 0.5 } },
-	{ Id = "Pendant", Name = "War Pendant", Slot = "Necklace", Stat = "Attack", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.15, Epic = 0.25, Legendary = 0.45, Mythic = 0.8 } },
-	{ Id = "Choker", Name = "Fang Choker", Slot = "Necklace", Stat = "CritDamage", Values = { Common = 0.12, Uncommon = 0.22, Rare = 0.37, Epic = 0.62, Legendary = 1.1, Mythic = 2 } },
-	{ Id = "Amulet", Name = "Moon Amulet", Slot = "Necklace", Stat = "Cooldown", Values = { Common = 0.02, Uncommon = 0.03, Rare = 0.05, Epic = 0.08, Legendary = 0.12, Mythic = 0.18 } },
-	{ Id = "Band", Name = "Blood Band", Slot = "Ring", Stat = "CritDamage", Values = { Common = 0.12, Uncommon = 0.22, Rare = 0.37, Epic = 0.62, Legendary = 1.1, Mythic = 2 } },
-	{ Id = "Banner", Name = "War Charm", Slot = "Charm", Stat = "Attack", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.15, Epic = 0.25, Legendary = 0.45, Mythic = 0.8 } },
-	{ Id = "Star", Name = "Star Charm", Slot = "Charm", Stat = "Cooldown", Values = { Common = 0.02, Uncommon = 0.03, Rare = 0.05, Epic = 0.08, Legendary = 0.12, Mythic = 0.18 } },
+	{ Id = "Dagger", Name = "Star Needle", Slot = "Weapon", Stat = "Crit", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.14, Epic = 0.22, Legendary = 0.32, Mythic = 0.5 } },
+	{ Id = "Pendant", Name = "Sun Pendant", Slot = "Necklace", Stat = "Attack", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.15, Epic = 0.25, Legendary = 0.45, Mythic = 0.8 } },
+	{ Id = "Choker", Name = "Evil Eye Choker", Slot = "Necklace", Stat = "CritDamage", Values = { Common = 0.12, Uncommon = 0.22, Rare = 0.37, Epic = 0.62, Legendary = 1.1, Mythic = 2 } },
+	{ Id = "Amulet", Name = "Winged Amulet", Slot = "Necklace", Stat = "Cooldown", Values = { Common = 0.02, Uncommon = 0.03, Rare = 0.05, Epic = 0.08, Legendary = 0.12, Mythic = 0.18 } },
+	{ Id = "Band", Name = "Claw Band", Slot = "Ring", Stat = "CritDamage", Values = { Common = 0.12, Uncommon = 0.22, Rare = 0.37, Epic = 0.62, Legendary = 1.1, Mythic = 2 } },
+	{ Id = "Banner", Name = "Thorn Charm", Grand = { Name = "Horned Skull Charm", Look = "Skull" }, Slot = "Charm", Stat = "Attack", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.15, Epic = 0.25, Legendary = 0.45, Mythic = 0.8 } },
+	{ Id = "Star", Name = "Silver Tree Charm", Grand = { Name = "Crescent Charm", Look = "Crescent" }, Slot = "Charm", Stat = "Cooldown", Values = { Common = 0.02, Uncommon = 0.03, Rare = 0.05, Epic = 0.08, Legendary = 0.12, Mythic = 0.18 } },
 	{ Id = "Gauntlets", Name = "Gauntlets", Slot = "Gloves", Stat = "Attack", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.15, Epic = 0.25, Legendary = 0.45, Mythic = 0.8 } },
 	{ Id = "Wraps", Name = "Swift Wraps", Slot = "Gloves", Stat = "Speed", Values = { Common = 0.04, Uncommon = 0.07, Rare = 0.11, Epic = 0.17, Legendary = 0.28, Mythic = 0.45 } },
 	{ Id = "Mittens", Name = "Spellweave Gloves", Slot = "Gloves", Stat = "Cooldown", Values = { Common = 0.02, Uncommon = 0.03, Rare = 0.05, Epic = 0.08, Legendary = 0.12, Mythic = 0.18 } },
 	{ Id = "Idol", Name = "War Idol", Slot = "Relic", Stat = "Attack", Values = { Common = 0.05, Uncommon = 0.09, Rare = 0.15, Epic = 0.25, Legendary = 0.45, Mythic = 0.8 } },
+	{ Id = "Plume", Name = "Winged Ring", Slot = "Ring", Stat = "Speed", Values = { Common = 0.04, Uncommon = 0.07, Rare = 0.11, Epic = 0.17, Legendary = 0.28, Mythic = 0.45 } },
+	{ Id = "Whirl", Name = "Whirl Ring", Slot = "Ring", Stat = "Cooldown", Values = { Common = 0.02, Uncommon = 0.03, Rare = 0.05, Epic = 0.08, Legendary = 0.12, Mythic = 0.18 } },
+	{ Id = "Tidesaber", Name = "Tide Saber", Slot = "Weapon", Stat = "Speed", Values = { Common = 0.06, Uncommon = 0.11, Rare = 0.17, Epic = 0.27, Legendary = 0.46, Mythic = 0.75 } },
+	{ Id = "Gemblade", Name = "Crystal Blade", Slot = "Weapon", Stat = "Cooldown", Values = { Common = 0.03, Uncommon = 0.05, Rare = 0.08, Epic = 0.12, Legendary = 0.18, Mythic = 0.27 } },
+	{ Id = "Eye", Name = "Dragon Eye", Slot = "Charm", Stat = "Crit", Values = { Common = 0.03, Uncommon = 0.05, Rare = 0.08, Epic = 0.12, Legendary = 0.18, Mythic = 0.28 } },
+	{ Id = "Talon", Name = "Dragon Claw Charm", Grand = { Name = "Dragonheart", Look = "Dragonheart" }, Slot = "Charm", Stat = "CritDamage", Values = { Common = 0.12, Uncommon = 0.22, Rare = 0.37, Epic = 0.62, Legendary = 1.1, Mythic = 2 } },
 }
 
--- One piece per kind and rarity, with ids such as "Weapon_Rare". Ids are saved in player data.
+-- A kind with Grand gets another look and name from Legendary on. One piece per kind and rarity, with ids such as "Weapon_Rare". Ids are saved in player data.
 GameConfig.Gear = {}
 for _, rarity in GameConfig.GearRarities do
 	for _, kind in GameConfig.GearKinds do
-		table.insert(GameConfig.Gear, { Id = kind.Id .. "_" .. rarity, Name = rarity .. " " .. kind.Name, Kind = kind.Id, Slot = kind.Slot, Stat = kind.Stat, Value = kind.Values[rarity], Rarity = rarity })
+		local grand = if rarity == "Legendary" or rarity == "Mythic" then kind.Grand else nil
+		table.insert(GameConfig.Gear, { Id = kind.Id .. "_" .. rarity, Name = rarity .. " " .. (grand or kind).Name, Kind = kind.Id, Look = if grand then grand.Look else kind.Id, Slot = kind.Slot, Stat = kind.Stat, Value = kind.Values[rarity], Rarity = rarity })
 	end
 end
 
@@ -330,49 +653,52 @@ GameConfig.Stars = {
 -- What the wounds are called and how they look. A new one from the same companion starts the old one over. Exposes from several
 -- companions add up to at most MostExposed.
 GameConfig.Wounds = {
-	Seconds = 5, ExposeSeconds = 8, MostExposed = 0.5, ExposeIcon = "🎯",
+	Seconds = 5, ExposeSeconds = 8, MostExposed = 1, ExposeIcon = "🎯",
 	Kinds = {
-		Bleed = { Text = "make enemies Bleed", Keyword = "Bleed", Icon = "🩸", Color = Color3.fromRGB(255, 84, 96) },
-		Burn = { Text = "Ignite enemies", Keyword = "Ignite", Icon = "🔥", Color = Color3.fromRGB(255, 146, 60) },
-		Frost = { Text = "give enemies Frostbite", Keyword = "Frostbite", Icon = "❄️", Color = Color3.fromRGB(140, 218, 255) },
-		Poison = { Text = "Poison enemies", Keyword = "Poison", Icon = "☠️", Color = Color3.fromRGB(154, 226, 92) },
-		Shock = { Text = "Electrocute enemies", Keyword = "Electrocute", Icon = "⚡", Color = Color3.fromRGB(255, 232, 110) },
+		Bleed = { Text = "inflict Bleed", Keyword = "Bleed", Icon = "🩸", Color = Color3.fromRGB(255, 84, 96) },
+		Burn = { Text = "inflict Ignite", Keyword = "Ignite", Icon = "🔥", Color = Color3.fromRGB(255, 146, 60) },
+		Frost = { Text = "inflict Frostbite", Keyword = "Frostbite", Icon = "❄️", Color = Color3.fromRGB(140, 218, 255) },
+		Poison = { Text = "inflict Poison", Keyword = "Poison", Icon = "☠️", Color = Color3.fromRGB(154, 226, 92) },
+		Shock = { Text = "inflict Electrocute", Keyword = "Electrocute", Icon = "⚡", Color = Color3.fromRGB(255, 232, 110) },
 	},
 }
 
 -- Words with a meaning of their own. Wherever one of these stands in the description of an ability or a star, spelled just like
 -- this, it is coloured, and pointing at it (or tapping it) explains it. A longer explanation can go on with "\n".
-local function every(kind, what)
-	local color = GameConfig.Wounds.Kinds[kind].Color
-	return { Color = color, Text = string.format("%s every second for %d seconds. The harder the hero who caused it hits, the more it hurts.", what, GameConfig.Wounds.Seconds) }
+-- Written like the glossary of an action RPG: what it does in plain English. How strong it is and how long it lasts belongs in the
+-- text of the ability that causes it, because that is different for every hero.
+local function overTime(kind, what)
+	return { Color = GameConfig.Wounds.Kinds[kind].Color, Text = string.format("Deals %s damage over time.", what) }
 end
-local MARKED = string.format("Lasts %d seconds after the last hit, and works for the whole group.", GameConfig.Wounds.ExposeSeconds)
 GameConfig.Keywords = {
-	["Ignite"] = every("Burn", "The enemy is on fire and takes fire damage"),
-	["Bleed"] = every("Bleed", "The enemy has an open wound and takes damage"),
-	["Frostbite"] = every("Frost", "The cold bites and the enemy takes ice damage"),
-	["Poison"] = every("Poison", "The enemy is poisoned and takes damage"),
-	["Electrocute"] = every("Shock", "Lightning runs through the enemy, which takes damage"),
-	["Exposed"] = { Color = Color3.fromRGB(255, 176, 92), Text = "The enemy's guard is down: it takes more damage from everyone. " .. MARKED },
-	["Blood Loss"] = { Color = Color3.fromRGB(255, 72, 88), Text = "The enemy is weak from its wounds: it takes more damage from everyone. " .. MARKED },
-	["Marked"] = { Color = Color3.fromRGB(255, 226, 120), Text = "The enemy's weak spots are known: everyone is more likely to land critical hits on it. " .. MARKED },
-	["Brittle"] = { Color = Color3.fromRGB(150, 224, 255), Text = "The enemy is about to crack: critical hits on it deal more damage. " .. MARKED },
-	["Bound"] = { Color = Color3.fromRGB(255, 120, 84), Text = "The enemy is chained to the spot and cannot move until the chains are gone." },
-	["Frozen"] = { Color = Color3.fromRGB(140, 218, 255), Text = "The enemy is locked in ice and cannot move until it shatters." },
-	["Stasis"] = { Color = Color3.fromRGB(132, 246, 208), Text = "Time stands still for the enemy: it cannot move until time runs again." },
-	["Execute"] = { Color = Color3.fromRGB(240, 96, 190), Text = "Enemies that are low on health take much more damage from this hero." },
-	["Sand Soldier"] = { Color = Color3.fromRGB(255, 208, 112), Text = "A soldier of sand who appears beside an enemy, strikes once and falls apart.\nIts strike goes to the enemy the hero is fighting, or else to the nearest one, and grows with the hero's attack." },
-	["Blood Rage"] = { Color = Color3.fromRGB(255, 62, 40), Text = "A gauge over the hero's head that fills with every attack. His ultimate fills it at once.\nWhen it is full, the next attack lets it all out in one huge blow, and it starts again from empty." },
-	["Heat"] = { Color = Color3.fromRGB(255, 118, 48), Text = "The number beside the flame over an enemy. Every hit by the hero adds one.\nWhen it is full the enemy explodes, everyone close to it is hit too, and it starts again from nothing." },
-	["Soul"] = { Color = Color3.fromRGB(190, 140, 255), Text = "Left behind by every enemy your team defeats. The gauge over the hero's head shows how many are waiting.\nThe next big ability or ultimate uses all of them up. The more there are, the harder it hits." },
-	["Rhythm"] = { Color = Color3.fromRGB(255, 92, 128), Text = "A gauge over the hero's head that fills with every attack on the same enemy and makes the next one come faster.\nIt starts over when the hero turns to a new enemy, so it is best against bosses and tough monsters." },
-	["Threaded"] = { Color = Color3.fromRGB(204, 136, 255), Text = "The enemy hangs on the same strings as the others. Part of the damage it takes, from anyone, is passed on to all of them." },
-	["Prey"] = { Color = Color3.fromRGB(255, 150, 96), Text = "Your whole team attacks this enemy together, and it takes more damage from everyone.\nAn enemy you click still comes first." },
-	["Shatter"] = { Color = Color3.fromRGB(176, 236, 255), Text = "An enemy this hero has Frozen cracks open at the first critical hit it takes, from anyone. Once each time it is Frozen." },
-	["Constellation"] = { Color = Color3.fromRGB(255, 236, 150), Text = "The stars over an enemy. The next hits by your other heroes each use up one star and deal extra damage, as strong as an attack of the hero who left them." },
-	["Order"] = { Color = Color3.fromRGB(255, 206, 84), Text = "Given to the hero on your team with the most damage. Their next big ability hits twice as hard.\nIt does not count for ultimates, or for abilities that deal no damage." },
-	["Culled"] = { Color = Color3.fromRGB(126, 232, 214), Text = "The enemy falls at once, however much health it had left. Bosses are too strong for this." },
-	["Spreads"] = { Color = Color3.fromRGB(255, 146, 60), Text = "The fire jumps to the nearest enemy that is not burning from it yet, and from there to the next." },
+	["Ignite"] = overTime("Burn", "fire"),
+	["Bleed"] = overTime("Bleed", "physical"),
+	["Frostbite"] = overTime("Frost", "cold"),
+	["Poison"] = overTime("Poison", "poison"),
+	["Electrocute"] = overTime("Shock", "lightning"),
+	["Exposed"] = { Color = Color3.fromRGB(255, 176, 92), Text = "Takes more damage from all sources." },
+	["Blood Loss"] = { Color = Color3.fromRGB(255, 72, 88), Text = "Takes more damage from all sources." },
+	["Marked"] = { Color = Color3.fromRGB(255, 226, 120), Text = "More likely to be critically hit." },
+	["Brittle"] = { Color = Color3.fromRGB(150, 224, 255), Text = "Takes more damage from critical hits." },
+	["Bound"] = { Color = Color3.fromRGB(255, 120, 84), Text = "Unable to move." },
+	["Frozen"] = { Color = Color3.fromRGB(140, 218, 255), Text = "Unable to move." },
+	["Stasis"] = { Color = Color3.fromRGB(132, 246, 208), Text = "Unable to move." },
+	["Frostbloom"] = { Color = Color3.fromRGB(186, 226, 255), Text = "Hits add petals to the enemy. At full petals, Frostbloom bursts and damages nearby enemies." },
+	["Frostbound"] = { Color = Color3.fromRGB(112, 170, 255), Text = "Takes more damage from all sources." },
+	["Wyrmheart"] = { Color = Color3.fromRGB(98, 226, 255), Text = "Builds with each attack. At full Wyrmheart, the next attack damages all nearby enemies.\nUsing the ultimate fills it instantly." },
+	["Execute"] = { Color = Color3.fromRGB(240, 96, 190), Text = "Deals more damage to enemies on low health." },
+	["Sand Soldier"] = { Color = Color3.fromRGB(255, 208, 112), Text = "A summoned soldier that strikes once, then disappears." },
+	["Blood Rage"] = { Color = Color3.fromRGB(255, 62, 40), Text = "Builds with each attack. At full Blood Rage, the next attack damages all nearby enemies.\nUsing the ultimate fills it instantly." },
+	["Heat"] = { Color = Color3.fromRGB(255, 118, 48), Text = "Builds up on enemies when hit. At full Heat, the enemy explodes and damages nearby enemies." },
+	["Soul"] = { Color = Color3.fromRGB(190, 140, 255), Text = "Gained when your team kills an enemy. Consumed by the next big ability or ultimate to deal more damage." },
+	["Rhythm"] = { Color = Color3.fromRGB(255, 92, 128), Text = "Grants attack speed. Builds with each attack on the same enemy and is lost when switching targets." },
+	["Threaded"] = { Color = Color3.fromRGB(204, 136, 255), Text = "Threaded enemies share a portion of the damage they take." },
+	["Prey"] = { Color = Color3.fromRGB(255, 150, 96), Text = "Takes more damage and is attacked first by your team, unless you have clicked another enemy." },
+	["Shatter"] = { Color = Color3.fromRGB(176, 236, 255), Text = "Critically hitting a Frozen enemy deals bonus damage, once per freeze." },
+	["Constellation"] = { Color = Color3.fromRGB(255, 236, 150), Text = "Stars placed on an enemy. Hits from other heroes consume a star to deal bonus damage." },
+	["Order"] = { Color = Color3.fromRGB(255, 206, 84), Text = "Empowers a hero's next big ability to deal more damage. Does not affect ultimates." },
+	["Culled"] = { Color = Color3.fromRGB(126, 232, 214), Text = "Instantly killed. Bosses are immune." },
+	["Spreads"] = { Color = Color3.fromRGB(255, 146, 60), Text = "Jumps to the nearest enemy that isn't already affected." },
 }
 
 -- Each companion's wound, and the power it gets with every star:
@@ -419,6 +745,144 @@ GameConfig.StarKits = {
 	x2 = kit("Burn", "The Covenant Renewed", "Rally", 0.5),
 	x3 = kit("Burn", "Blood That Never Cools", "Fester"),
 	x4 = kit("Shock", "Carry the One", "Encore", 1),
+	x5 = kit("Frost", "Snow Upon Snow", "Echo", 0.7),
+	x6 = kit("Frost", "Long Live the Winter", "Rally", 0.5),
+}
+
+-- What each star does for Legendary and Ultimate heroes, on top of GameConfig.Stars: the first four stars in this order. The
+-- fifth is their Signature above. Each should help with what the hero is for, and be felt in a fight.
+--   Team: every hero on the team has these Stats, for as long as this one is on it.
+--   Own: only the hero itself has them.
+--   Rally: each use of ability number Of gives the whole group Attack, Haste and CritDamage for Duration seconds.
+--   Recharge: each use of ability number Of fills the big abilities by Share. With Team those of the whole team, or else its own.
+--   Reap: every enemy the team kills makes the ultimate ready Seconds sooner.
+--   Debuff: its abilities also leave a mark for that Stat (see Mark below), of this Power.
+--   Held: whoever it holds in place is Exposed for Power for as long as that lasts. Keyword is what its hold is called.
+--   Execute: Power more damage to enemies with less than Below of their health left.
+--   Twice: ability number Of is used a second time, at Power of the damage.
+--   Tune: changes numbers of ability number Of. Add is added to them and Times multiplies them.
+--   Learn: opens ability number Of (see 9 below).
+local function tune(name, of, add, times)
+	return { Name = name, Kind = "Tune", Of = of, Add = add or {}, Times = times or {} }
+end
+local function team(name, stats)
+	return { Name = name, Kind = "Team", Stats = stats }
+end
+local function own(name, stats)
+	return { Name = name, Kind = "Own", Stats = stats }
+end
+local function rally(name, of, seconds, stats)
+	return { Name = name, Kind = "Rally", Of = of, Duration = seconds, Attack = stats.Attack, Haste = stats.Haste, CritDamage = stats.CritDamage }
+end
+local function recharge(name, of, share, everyone)
+	return { Name = name, Kind = "Recharge", Of = of, Share = share, Team = everyone }
+end
+local function reap(name, seconds)
+	return { Name = name, Kind = "Reap", Seconds = seconds }
+end
+local function debuff(name, stat, power)
+	return { Name = name, Kind = "Debuff", Stat = stat, Power = power }
+end
+local function held(name, keyword, power)
+	return { Name = name, Kind = "Held", Keyword = keyword, Power = power }
+end
+GameConfig.StarPowers = {
+	u1 = { -- Tamsin: freezes, and makes crits count
+		held("Thin Ice", "Frozen", 0.25),
+		tune("Overgrown Garden", 2, { Targets = 5 }, { Every = 0.75 }),
+		tune("Clean Break", 8, { Power = 4 }),
+		team("Cutting Wind", { Crit = 0.12, CritDamage = 0.4 }),
+	},
+	e3 = { -- Vesna: heat and fire
+		tune("Short Fuse", 8, { Full = -3 }),
+		tune("Deep Breath", 2, { Waves = 2 }),
+		tune("Flashover", 8, { Power = 3, Targets = 5 }),
+		recharge("Mother's Fury", 3, 1),
+	},
+	e6 = { -- Lucifer: souls and kills
+		tune("Murder of Ravens", 4, {}, { Power = 1.6 }),
+		tune("Heavy Souls", 7, { Power = 0.03 }),
+		reap("Death Comes Early", 0.5),
+		{ Name = "Closing In", Kind = "Execute", Power = 0.6, Below = 0.6 },
+	},
+	l1 = { -- Captain Marlowe: orders and morale
+		rally("Rolling Thunder", 2, 6, { Haste = 0.25 }),
+		tune("First Mate", 7, { Power = 1 }),
+		tune("Rum for Everyone", 4, { Power = 0.2, Self = 0.2 }),
+		recharge("Man the Guns", 4, 0.5, true),
+	},
+	l2 = { -- Rose: rhythm, and one enemy at a time
+		tune("Faster, Faster", 7, { Most = 5 }),
+		tune("Endless Step", 4, { Strikes = 6 }),
+		own("Drawn Thorns", { Crit = 0.2, CritDamage = 0.6 }),
+		{ Name = "Encore, My Love", Kind = "Twice", Of = 4, Power = 0.75 },
+	},
+	l4 = { -- Liora: stars that others use up
+		tune("Fuller Sky", 7, { Most = 3 }),
+		rally("Wish Upon a Star", 2, 7, { CritDamage = 0.5 }),
+		tune("Brighter Stars", 7, { Power = 1 }),
+		tune("The Longest Night", 4, { Waves = 3 }, { Every = 0.8 }),
+	},
+	l5 = { -- Asahi: the sun at its highest
+		tune("Blinding Noon", 4, { Self = 0.4, Power = 0.15 }),
+		tune("Sun Shower", 3, { Suns = 10 }),
+		tune("Early Riser", 2, {}, { Every = 0.65 }),
+		rally("Golden Hour", 4, 10, { Haste = 0.25, CritDamage = 0.6 }),
+	},
+	l7 = { -- Hugo: the pack hunts what he points at
+		tune("Blood in the Air", 8, { Power = 0.2 }),
+		debuff("Soft Spots", "Crit", 0.2),
+		tune("Rolling Quake", 4, { Waves = 3 }),
+		rally("Run With the Pack", 2, 6, { Attack = 0.2, Haste = 0.25 }),
+	},
+	l8 = { -- Sidonie: strings
+		tune("Tighter Strings", 7, { Power = 0.15 }),
+		tune("Fever Waltz", 4, {}, { Power = 1.6 }),
+		debuff("Frayed Seams", "CritDamage", 0.4),
+		tune("Tangled Cradle", 2, { Targets = 8 }, { Every = 0.65 }),
+	},
+	l9 = { -- Sunniva: critical hits that call soldiers
+		own("Call to Arms", { Crit = 0.2 }),
+		tune("Veterans", 7, { Power = 3.5 }),
+		tune("Endless Legion", 4, {}, { Power = 1.7 }),
+		{ Name = "Second Rank", Kind = "Twice", Of = 2, Power = 0.8 },
+	},
+	x1 = { -- Ascended Kohaku: blinks from kill to kill
+		tune("Lightning Feet", 4, { Strikes = 6 }),
+		own("Eye of the Storm", { Crit = 0.2, CritDamage = 0.7 }),
+		reap("The Storm Hungers", 0.5),
+		tune("Thunderhead", 2, { Targets = 6 }, { Power = 1.5, Every = 0.75 }),
+	},
+	x2 = { -- Eiran: carries the whole group
+		rally("Light the Way", 2, 7, { Attack = 0.3 }),
+		team("Shared Burden", { CritDamage = 0.5 }),
+		tune("Falling Heavens", 4, { Waves = 3 }),
+		recharge("Oathkeeper", 4, 0.4, true),
+	},
+	x3 = { -- Enkaro: shackles and rage
+		held("Bleeding Shackles", "Bound", 0.35),
+		tune("Short Temper", 7, { Fill = 0.02 }),
+		rally("Contagious Rage", 7, 8, { Attack = 0.2, Haste = 0.3 }),
+		tune("Deeper Pit", 5, { Targets = 6 }, { Power = 1.6 }),
+	},
+	x4 = { -- Orrin: buffs his allies and stops time for everyone else
+		{ Name = "Shared Working", Kind = "Learn", Of = 9 },
+		tune("Longer Division", 4, { Targets = 4 }, { Every = 0.8 }),
+		team("Proven Theorem", { Attack = 0.2, Crit = 0.1, Cooldown = 0.1 }),
+		recharge("Time Given Back", 3, 1, true),
+	},
+	x5 = { -- Yukihana: petals that burst
+		tune("Early Bloom", 7, { Full = -2 }),
+		tune("Blizzard Dance", 4, { Targets = 6 }, { Power = 1.6 }),
+		tune("Full Bloom", 7, { Power = 4, Targets = 6 }),
+		recharge("After the Snow", 3, 1),
+	},
+	x6 = { -- Halvard: frozen enemies shatter under everyone's blows
+		held("Grip of Winter", "Frozen", 0.35),
+		debuff("Cracked Bones", "CritDamage", 0.5),
+		tune("Beating Wyrmheart", 8, { Fill = 0.03 }),
+		rally("Breath of the Wyrm", 8, 8, { Attack = 0.25, CritDamage = 0.5 }),
+	},
 }
 
 -- Equipment has stars too. Every copy of a piece ever found counts, also after it was recycled or combined, and each star
@@ -466,11 +930,16 @@ GameConfig.GearStars = { 0.1, 0.2, 0.35, 0.55, 0.8 }
 --     use up one star each and do Power of this companion's attack on top.
 --   Orders: its first big ability makes the next big ability of the strongest other hero on the team deal Power more damage.
 --   Cull: an enemy it leaves with less than Below of its health falls at once. Bosses do not.
+-- 9 is an ability that comes with a star instead of a level: Star says which one. It is listed with the star powers.
+-- A Buff can also have Haste (attack speed) and CritDamage, for everyone it reaches. A Blessing with Held leaves whoever the
+-- companion holds in place Exposed for that much, for as long as it is held.
 --   Spread: its wounds jump on to the nearest enemy without one, up to Radius studs away and Hops times in a row.
 -- Look and Burst pick how it is drawn (the CASTS and STORMS in src/client/Spells.luau).
 -- A companion without its own entry uses the one named after its class.
 GameConfig.MarkWords = { Damage = "Exposed", Crit = "Marked", CritDamage = "Brittle" }
 GameConfig.AbilityLevels = { 10, 25, 100, 50, 75, 90, 1, 1 }
+-- Heroes of these rarities learn nothing between level 25 and their ultimate, so they get it sooner.
+GameConfig.UltimateLevels = { Common = 40, Uncommon = 45, Rare = 50, Epic = 60 }
 GameConfig.Abilities = {
 	Melee = {
 		{ Name = "Cleave", Kind = "Splash", Power = 0.4, Targets = 2, Radius = 18 },
@@ -575,7 +1044,7 @@ GameConfig.Abilities = {
 		{ Name = "Nine Lanterns", Kind = "Cast", Power = 3.5, Every = 9, Targets = 6, Radius = 26, Look = "Rain" },
 		[7] = { Name = "Haunted", Kind = "Mark", Stat = "Crit", Power = 0.08, Star = 0.02 },
 	},
-	e6 = { -- Morwen
+	e6 = { -- Lucifer
 		{ Name = "Severance", Kind = "Splash", Power = 0.55, Targets = 4, Radius = 22 },
 		{ Name = "Black Harvest", Kind = "Cast", Power = 3.5, Every = 7, Targets = 6, Radius = 26, Look = "Whirl", Burst = "SpellFeathers" },
 		[4] = { Name = "Raven Cyclone", Kind = "Storm", Power = 0.75, Every = 12, Duration = 6, Tick = 0.4, Targets = 9, Radius = 24, Look = "Cyclone" },
@@ -609,7 +1078,7 @@ GameConfig.Abilities = {
 		{ Name = "Rising Sun", Kind = "Cast", Power = 5.5, Every = 10, Targets = 11, Radius = 40, Look = "Sunrise", Burst = "SpellFire" },
 		[4] = { Name = "High Noon", Kind = "Buff", Power = 0.25, Self = 0.6, Every = 20, Duration = 10 },
 	},
-	l7 = { -- Hadrik
+	l7 = { -- Hugo
 		{ Name = "Shredding Claws", Kind = "Splash", Power = 0.55, Targets = 4, Radius = 20 },
 		{ Name = "Dread Howl", Kind = "Cast", Power = 3.6, Every = 7, Targets = 9, Radius = 32, Look = "Warcry", Burst = "SpellSpark" },
 		[4] = { Name = "Earthshaker Roar", Kind = "Cast", Power = 2, Every = 13, Targets = 11, Radius = 38, Look = "Quake", Burst = "SpellCrack", Waves = 4, Gap = 0.75 },
@@ -652,8 +1121,26 @@ GameConfig.Abilities = {
 		{ Name = "Remainder", Kind = "Splash", Power = 0.7, Targets = 3, Radius = 13 },
 		{ Name = "The Hour Stands Still", Kind = "Prison", Keyword = "Stasis", Dome = 17, Pull = 6, Power = 3, Every = 15, Targets = 14, Radius = 30, Duration = 7, Tick = 0.7, Burn = 0.75, Look = "Dome", Burst = "SpellStar" },
 		[4] = { Name = "Long Division", Kind = "Prison", Keyword = "Stasis", Power = 2, Every = 17, Targets = 4, Radius = 44, Duration = 8, Tick = 0.8, Burn = 1.4, Wide = 6.5, Look = "Columns", Burst = "SpellStar" },
-		[5] = { Name = "Borrowed Time", Kind = "Blessing", Power = 0.2 },
+		[5] = { Name = "Borrowed Time", Kind = "Blessing", Power = 0.2, Held = 0.5, Keyword = "Stasis" },
 		[6] = { Name = "Carried Over", Kind = "Echo", Power = 0.8 },
+		[9] = { Name = "Shared Working", Kind = "Buff", Star = 1, Every = 20, Duration = 10, Power = 0.3, Self = 0.3, Haste = 0.25, CritDamage = 0.5 },
+	},
+	x5 = { -- Yukihana
+		{ Name = "Falling Snow", Kind = "Chain", Power = 0.6, Targets = 5, Radius = 26 },
+		{ Name = "White Crescent", Kind = "Cast", Power = 6, Every = 8, Targets = 8, Radius = 34, Look = "Crescents", Burst = "SpellStar" },
+		[4] = { Name = "Dance of the First Snow", Kind = "Storm", Power = 1.1, Every = 13, Duration = 5, Tick = 0.4, Targets = 12, Radius = 36, Look = "Flurry" },
+		[5] = { Name = "Quiet Before the Snow", Kind = "Blessing", Power = 0.2 },
+		[6] = { Name = "Heart of Ice", Kind = "Buff", Power = 0.3, Self = 0.7, Every = 20, Duration = 10 },
+		[7] = { Name = "Frostbloom", Kind = "Heat", Keyword = "Frostbloom", Full = 6, Power = 5, Targets = 8, Radius = 18, Look = "Frostbloom", Burst = "SpellStar" },
+	},
+	x6 = { -- Halvard
+		{ Name = "Thorns of Rime", Kind = "Splash", Power = 0.7, Targets = 5, Radius = 18 },
+		{ Name = "Dragonspine", Kind = "Prison", Power = 3, Every = 12, Targets = 11, Radius = 40, Duration = 2.4, Break = 5, Wide = 3, Look = "Ridge", Burst = "SpellStar" },
+		[4] = { Name = "Coils of the Rimewyrm", Kind = "Storm", Power = 1, Every = 14, Duration = 5, Tick = 0.4, Targets = 12, Radius = 36, Look = "Coil" },
+		[5] = { Name = "Crown of Winter", Kind = "Blessing", Power = 0.2 },
+		[6] = { Name = "Fangs of the Rimewyrm", Kind = "Echo", Power = 0.8 },
+		[7] = { Name = "Killing Frost", Kind = "Mark", Stat = "Damage", Keyword = "Frostbound", Power = 0.12, Star = 0.02 },
+		[8] = { Name = "Wyrmheart", Kind = "Gauge", Keyword = "Wyrmheart", Fill = 0.05, Power = 14, Targets = 14, Radius = 44, Look = "Frostbreath", Burst = "SpellStar" },
 	},
 	l9 = { -- Sunniva
 		{ Name = "Victory's Edge", Kind = "Splash", Power = 0.55, Targets = 5, Radius = 16 },
@@ -737,60 +1224,98 @@ GameConfig.Ultimates = {
 	x2 = { "The World's First Judgement", "Colossus", "SpellStar", Power = 40, Impact = 2, Length = 3.4, Model = "World Cradle", Scale = 5.5, Out = 34, Front = 25, Waves = 3, Gap = 0.9, WavePower = 10 },
 	x3 = { "A Thousand Burning Chains", "Inferno", "SpellFire", Power = 36, Impact = 3, Length = 4, Cuts = 8, CutFrom = 0.55, CutGap = 0.21, CutPower = 6 },
 	x4 = { "The Last Equation", "Equation", "SpellStar", Every = 45, Power = 2, Impact = 2.2, Length = 10.7, Waves = 8, Gap = 1, WavePower = 1, Lingers = true, BuffTime = 10, Haste = 0.35, Might = 0.2, Tempo = 0.1, Model = "Orrin Library", Scale = 1.5 },
+	x5 = { "The Last Snow", "Whiteout", "SpellStar", Power = 48, Impact = 2.6, Length = 3.8, Cuts = 6, CutFrom = 0.8, CutGap = 0.24, CutPower = 6 },
+	x6 = { "Reign of the Rimewyrm", "Colossus", "SpellStar", Power = 62, Impact = 2, Length = 3.4, Cuts = 1, CutFrom = 0.5, CutGap = 0, CutPower = 6, Freezes = true, Model = "Rimewyrm", Scale = 6.5, Out = 46 },
 	l9 = { "Charge of the Golden Host", "Host", "SpellSpark", Impact = 1.5, Length = 2.9 },
 }
 
 -- Slot 1 is free.
+-- Like everything in the Upgrades menu, each step needs the player to have reached its Zone once, and stays after a rebirth.
 GameConfig.Slots = {
-	{ Level = 1, Cost = 0 },
-	{ Level = 3, Cost = 250 },
-	{ Level = 7, Cost = 1500 },
-	{ Level = 12, Cost = 5000 },
+	{ Zone = 1, Cost = 0 },
+	{ Zone = 2, Cost = 150 },
+	{ Zone = 8, Cost = 20000 },
+	{ Zone = 15, Cost = 500000 },
 }
+
+-- The game speed, which every player picks for themselves with the buttons above their team. It is for fights: attacks, abilities,
+-- monsters and the boss timer. Base is how fast 1x runs, where 1 is the speed that everything in this file is written for.
+-- Players in the same zone share the slowest speed that one of them picked.
+GameConfig.Speed = { Base = 0.5, Choices = { 1, 1.5, 2 } }
 
 -- Money is always picked up by walking over it. The vac pet fetches it from further away: Radius in studs, and Rate pieces
--- a second. Only this first one is sold for cash. The better ones are in GameConfig.Shop.
+-- a second. These levels are sold for cash, and the last one stays behind every vac pet in GameConfig.Shop. One that sweeps
+-- Behind leaves what the player is about to run over.
 GameConfig.WalkPickupRadius = 7
 GameConfig.MagnetPet = {
-	{ Name = "Vac pet", Level = 5, Cost = 900, Radius = 15, Rate = 3, Behind = true, Color = Color3.fromRGB(255, 110, 130), Model = "Piggy", Scale = 0.42 },
+	{ Name = "Vac pet", Zone = 2, Cost = 900, Radius = 12, Rate = 3, Behind = true, Color = Color3.fromRGB(255, 110, 130), Model = "Piggy", Scale = 0.42 },
+	{ Name = "Vac pet 2", Zone = 5, Cost = 5000, Radius = 15, Rate = 4.5, Color = Color3.fromRGB(255, 110, 130), Model = "Piggy", Scale = 0.46 },
+	{ Name = "Vac pet 3", Zone = 10, Cost = 100000, Radius = 18, Rate = 6, Color = Color3.fromRGB(255, 110, 130), Model = "Piggy", Scale = 0.5 },
 }
 
--- The shop: only looks and comforts, never heroes. Everything is bought once for Robux and kept for good. Create a game pass
+-- What else the Upgrades menu sells for cash. Start is what everyone has, and each level replaces it with its Value.
+--   range: how far from the player heroes pick a fight by themselves, in studs. An enemy that was clicked can be further.
+--   speed and pickup: what is added to the player's running speed and to how far they reach for money.
+GameConfig.Upgrades = {
+	{ Id = "range", Name = "Attack range", Text = "Your heroes go for enemies up to %d studs away", Start = 24, Levels = {
+		{ Zone = 3, Cost = 700, Value = 31 }, { Zone = 6, Cost = 12000, Value = 38 }, { Zone = 10, Cost = 80000, Value = 45 },
+	} },
+	{ Id = "speed", Name = "Movement speed", Text = "You run %d%% faster", Percent = true, Start = 0, Levels = {
+		{ Zone = 3, Cost = 900, Value = 0.1 }, { Zone = 6, Cost = 14000, Value = 0.2 }, { Zone = 10, Cost = 90000, Value = 0.3 },
+	} },
+	{ Id = "pickup", Name = "Pick-up range", Text = "You reach %d%% further for coins", Percent = true, Start = 0, Levels = {
+		{ Zone = 4, Cost = 2000, Value = 0.2 }, { Zone = 9, Cost = 60000, Value = 0.4 }, { Zone = 14, Cost = 600000, Value = 0.6 },
+		{ Zone = 19, Cost = 7e6, Value = 0.8 }, { Zone = 25, Cost = 1e8, Value = 1 },
+	} },
+}
+
+-- The shop: pets, looks and comforts, never heroes. Everything is bought once for Robux and kept for good. Create a game pass
 -- for each in the Creator Dashboard and paste its id into PassId. While an id is 0 the shop says it is coming soon, and only
--- testers can try it.
+-- testers can try it. Price is what the pass should cost, in Robux: about 100 for a dollar. The menus show it until the pass
+-- exists, and from then on the price Roblox gives.
 --   Pet: walks along and helps everyone in the group. Bonus is what it raises and by how much. A player can have PetSlots pets out,
 --     and those add up. In a group the pets of the player with the most of a stat count for everyone. Model is a creature, Scale
 --     its size and Lift how high it flies.
 --     Text replaces the list of its bonuses in the shop. With Radius and Rate it is a vac pet too: it runs for the player's money while it is out (see MagnetPet above).
 --     One that Wraps lies around its owner's neck instead of walking along.
+--     One with Cash instead of a pass is bought with game money once the player has reached its Zone. Those are far weaker.
 --   Vac: only fetches money, and does not take one of the pet places. Of all vac pets the one with the longest reach is used.
 --   Time: longer boss fights, in Seconds. For a group the longest counts.
 --   Trail: a ribbon of light behind the player, in Colors.
 GameConfig.Shop = {
-	{ Id = "pet_cinder", Kind = "Pet", Name = "Cinder Hatchling", PassId = 0, Bonus = { Might = 0.4, Haste = 0.1, Fortune = 0.25 }, Model = "Cinder", Scale = 0.42, Lift = 1.6 },
-	{ Id = "pet_drake", Kind = "Pet", Name = "River Drake", PassId = 0, Bonus = { Fortune = 0.75, Might = 0.15 }, Model = "River Drake", Scale = 0.55 },
-	{ Id = "pet_phoenix", Kind = "Pet", Name = "Phoenix", PassId = 0, Bonus = { Wisdom = 0.75, Haste = 0.1 }, Model = "Phoenix", Scale = 0.55 },
-	{ Id = "pet_griffin", Kind = "Pet", Name = "Griffin", PassId = 0, Bonus = { Might = 0.35, Wisdom = 0.25 }, Model = "Griffin", Scale = 0.55 },
-	{ Id = "pet_wyvern", Kind = "Pet", Name = "Frost Wyvern", PassId = 0, Bonus = { Haste = 0.2, Fortune = 0.25 }, Model = "Frost Wyvern", Scale = 0.55 },
-	{ Id = "pet_moonwolf", Kind = "Pet", Name = "Moon Wolf", PassId = 0, Bonus = { Might = 0.25, Fortune = 0.3, Wisdom = 0.3 }, Model = "Ash", Scale = 0.8 },
-	{ Id = "pet_macaw", Kind = "Pet", Name = "Gilded Macaw", PassId = 0, Bonus = { Fortune = 0.2 }, Radius = 25, Rate = 8, Model = "Gilded Macaw", Scale = 0.5, Lift = 2.2 },
-	{ Id = "pet_nekomata", Kind = "Pet", Name = "Fortune Nekomata", PassId = 0, Bonus = { Fortune = 0.3, Wisdom = 0.15 }, Radius = 35, Rate = 14, Model = "Fortune Nekomata", Scale = 0.5 },
-	{ Id = "pet_crab", Kind = "Pet", Name = "Hoard Crab", PassId = 0, Bonus = { Fortune = 0.6 }, Radius = 45, Rate = 28, Model = "Hoard Crab", Scale = 0.55 },
-	{ Id = "pet_qilin", Kind = "Pet", Name = "Golden Qilin", PassId = 0, Bonus = { Fortune = 0.5, Might = 0.25 }, Radius = 60, Rate = 60, Model = "Golden Qilin", Scale = 0.6 },
-	{ Id = "pet_jaguar", Kind = "Pet", Name = "Storm Jaguar", PassId = 0, Bonus = { Swift = 0.25, Haste = 0.3 }, Model = "Storm Jaguar", Scale = 0.6 },
-	{ Id = "pet_clockwork", Kind = "Pet", Name = "Clockwork Drake", PassId = 0, Bonus = { Tempo = 0.25 }, Model = "Clockwork Drake", Scale = 0.55 },
-	{ Id = "pet_owl", Kind = "Pet", Name = "Hourglass Owl", PassId = 0, Bonus = { Focus = 0.2 }, Model = "Hourglass Owl", Scale = 0.5, Lift = 2 },
-	{ Id = "pet_stardragon", Kind = "Pet", Name = "Royal Star Dragon", PassId = 0, Bonus = { Might = 0.1, Haste = 0.1, Focus = 0.1, Swift = 0.1, Fortune = 0.1, Wisdom = 0.1 }, Text = "+10% to every stat except combat speed", Radius = 75, Rate = 60, Color = Color3.fromRGB(255, 206, 84), Model = "Royal Star Dragon", Scale = 0.6, Lift = 1.4 },
-	{ Id = "pet_wyrm", Kind = "Pet", Name = "Celestial Wyrm", PassId = 0, Bonus = { Might = 0.3, Haste = 0.2, Focus = 0.15, Swift = 0.2, Tempo = 0.1, Fortune = 0.3, Wisdom = 0.3 }, Text = "+30% damage, money and XP, and everything is faster", Wrap = true, Model = "Celestial Wyrm", Scale = 1 },
-	{ Id = "vac_turbo", Kind = "Vac", Name = "Turbo vac", PassId = 0, Radius = 30, Rate = 9, Color = Color3.fromRGB(90, 200, 255), Model = "Turbo Otter", Scale = 0.45 },
-	{ Id = "vac_royal", Kind = "Vac", Name = "Royal vac", PassId = 0, Radius = 55, Rate = 60, Color = Color3.fromRGB(255, 206, 84), Model = "Royal Lion", Scale = 0.5 },
-	{ Id = "time_silver", Kind = "Time", Name = "Silver hourglass", PassId = 0, Seconds = 30, Color = Color3.fromRGB(206, 216, 232) },
-	{ Id = "time_gold", Kind = "Time", Name = "Golden hourglass", PassId = 0, Seconds = 60, Color = Color3.fromRGB(255, 206, 84) },
-	{ Id = "trail_ember", Kind = "Trail", Name = "Ember trail", PassId = 0, Colors = { Color3.fromRGB(255, 190, 70), Color3.fromRGB(230, 60, 30) } },
-	{ Id = "trail_frost", Kind = "Trail", Name = "Frost trail", PassId = 0, Colors = { Color3.fromRGB(214, 246, 255), Color3.fromRGB(70, 150, 255) } },
-	{ Id = "trail_astral", Kind = "Trail", Name = "Astral trail", PassId = 0, Colors = { Color3.fromRGB(255, 150, 230), Color3.fromRGB(110, 80, 255) } },
+	{ Id = "pet_cinder", Kind = "Pet", Name = "Cinder Hatchling", PassId = 0, Price = 500, Bonus = { Might = 0.15, Haste = 0.05, Fortune = 0.25 }, Model = "Cinder", Scale = 0.42, Lift = 1.6 },
+	{ Id = "pet_drake", Kind = "Pet", Name = "River Drake", PassId = 0, Price = 500, Bonus = { Fortune = 0.75, Might = 0.08 }, Model = "River Drake", Scale = 0.55 },
+	{ Id = "pet_phoenix", Kind = "Pet", Name = "Phoenix", PassId = 0, Price = 500, Bonus = { Wisdom = 0.75, Haste = 0.05 }, Model = "Phoenix", Scale = 0.55 },
+	{ Id = "pet_griffin", Kind = "Pet", Name = "Griffin", PassId = 0, Price = 500, Bonus = { Might = 0.18, Wisdom = 0.25 }, Model = "Griffin", Scale = 0.55 },
+	{ Id = "pet_wyvern", Kind = "Pet", Name = "Frost Wyvern", PassId = 0, Price = 500, Bonus = { Haste = 0.12, Fortune = 0.25 }, Model = "Frost Wyvern", Scale = 0.55 },
+	{ Id = "pet_moonwolf", Kind = "Pet", Name = "Moon Wolf", PassId = 0, Price = 500, Bonus = { Might = 0.14, Fortune = 0.3, Wisdom = 0.3 }, Model = "Ash", Scale = 0.8 },
+	{ Id = "pet_macaw", Kind = "Pet", Name = "Gilded Macaw", PassId = 0, Price = 100, Bonus = { Fortune = 0.2 }, Radius = 25, Rate = 8, Model = "Gilded Macaw", Scale = 0.5, Lift = 2.2 },
+	{ Id = "pet_nekomata", Kind = "Pet", Name = "Fortune Nekomata", PassId = 0, Price = 200, Bonus = { Fortune = 0.3, Wisdom = 0.15 }, Radius = 35, Rate = 14, Model = "Fortune Nekomata", Scale = 0.5 },
+	{ Id = "pet_crab", Kind = "Pet", Name = "Hoard Crab", PassId = 0, Price = 300, Bonus = { Fortune = 0.6 }, Radius = 45, Rate = 28, Model = "Hoard Crab", Scale = 0.55 },
+	{ Id = "pet_qilin", Kind = "Pet", Name = "Golden Qilin", PassId = 0, Price = 500, Bonus = { Fortune = 0.5, Might = 0.14 }, Radius = 60, Rate = 60, Model = "Golden Qilin", Scale = 0.6 },
+	{ Id = "pet_jaguar", Kind = "Pet", Name = "Storm Jaguar", PassId = 0, Price = 500, Bonus = { Swift = 0.25, Haste = 0.16 }, Model = "Storm Jaguar", Scale = 0.6 },
+	{ Id = "pet_clockwork", Kind = "Pet", Name = "Clockwork Drake", PassId = 0, Price = 500, Bonus = { Tempo = 0.15 }, Model = "Clockwork Drake", Scale = 0.55 },
+	{ Id = "pet_owl", Kind = "Pet", Name = "Hourglass Owl", PassId = 0, Price = 500, Bonus = { Focus = 0.15 }, Model = "Hourglass Owl", Scale = 0.5, Lift = 2 },
+	{ Id = "pet_tidebell", Kind = "Pet", Name = "Tidebell", PassId = 0, Price = 500, Bonus = { Fortune = 0.4, Wisdom = 0.3 }, Radius = 60, Rate = 60, Model = "Tidebell", Scale = 0.52 },
+	{ Id = "pet_starlace", Kind = "Pet", Name = "Starlace", PassId = 0, Price = 500, Bonus = { Wisdom = 0.4, Might = 0.1, Focus = 0.05 }, Model = "Starlace", Scale = 0.5, Lift = 0.7 },
+	{ Id = "pet_stardragon", Kind = "Pet", Name = "Royal Star Dragon", PassId = 0, Price = 1000, Bonus = { Might = 0.05, Haste = 0.05, Focus = 0.05, Swift = 0.1, Fortune = 0.1, Wisdom = 0.1 }, Text = "+5% damage, attack speed and cooldown reduction, +10% speed, money and XP", Radius = 75, Rate = 60, Color = Color3.fromRGB(255, 206, 84), Model = "Royal Star Dragon", Scale = 0.6, Lift = 1.4 },
+	{ Id = "pet_wyrm", Kind = "Pet", Name = "Celestial Wyrm", PassId = 0, Price = 1500, Bonus = { Might = 0.1, Haste = 0.07, Focus = 0.05, Swift = 0.2, Tempo = 0.03, Fortune = 0.3, Wisdom = 0.3 }, Text = "+30% money and XP, +10% damage, and everything is faster", Wrap = true, Model = "Celestial Wyrm", Scale = 1 },
+	{ Id = "pet_beetle", Kind = "Pet", Name = "Pocket Beetle", PassId = 0, Cash = 300, Zone = 2, Bonus = { Might = 0.03 }, Model = "Stag Beetle", Scale = 0.3 },
+	{ Id = "pet_pup", Kind = "Pet", Name = "Timber Pup", PassId = 0, Cash = 6000, Zone = 5, Bonus = { Might = 0.04 }, Model = "Timber Wolf", Scale = 0.34 },
+	{ Id = "pet_spiderling", Kind = "Pet", Name = "Cave Spiderling", PassId = 0, Cash = 120000, Zone = 10, Bonus = { Might = 0.05 }, Model = "Cave Spider", Scale = 0.32 },
+	{ Id = "pet_golem", Kind = "Pet", Name = "Pebble Golem", PassId = 0, Cash = 1.5e7, Zone = 20, Bonus = { Might = 0.06 }, Model = "Crystal Golem", Scale = 0.36 },
+	{ Id = "vac_turbo", Kind = "Vac", Name = "Turbo vac", PassId = 0, Price = 149, Radius = 30, Rate = 9, Color = Color3.fromRGB(90, 200, 255), Model = "Turbo Otter", Scale = 0.45 },
+	{ Id = "vac_royal", Kind = "Vac", Name = "Royal vac", PassId = 0, Price = 299, Radius = 55, Rate = 60, Color = Color3.fromRGB(255, 206, 84), Model = "Royal Lion", Scale = 0.5 },
+	{ Id = "time_silver", Kind = "Time", Name = "Silver hourglass", PassId = 0, Price = 149, Seconds = 30, Color = Color3.fromRGB(206, 216, 232) },
+	{ Id = "time_gold", Kind = "Time", Name = "Golden hourglass", PassId = 0, Price = 299, Seconds = 60, Color = Color3.fromRGB(255, 206, 84) },
+	{ Id = "trail_ember", Kind = "Trail", Name = "Ember trail", PassId = 0, Price = 99, Colors = { Color3.fromRGB(255, 190, 70), Color3.fromRGB(230, 60, 30) } },
+	{ Id = "trail_frost", Kind = "Trail", Name = "Frost trail", PassId = 0, Price = 99, Colors = { Color3.fromRGB(214, 246, 255), Color3.fromRGB(70, 150, 255) } },
+	{ Id = "trail_astral", Kind = "Trail", Name = "Astral trail", PassId = 0, Price = 99, Colors = { Color3.fromRGB(255, 150, 230), Color3.fromRGB(110, 80, 255) } },
 }
 GameConfig.PetSlots = 4
+-- The most that all pets together may multiply a hero's damage, in a group too. Damage, attack speed, combat speed and cooldown
+-- reduction count. No four pets of one player reach it (tests/smoke.luau checks that), so every pet bought does something.
+GameConfig.MostPetDamage = 2
 -- What each stat of a pet is called, and the order they are listed in. Haste only hurries attacks and what they charge. Tempo
 -- hurries everything a hero does, ultimates and lasting abilities too. Focus is cooldown reduction, within MostCooldown.
 GameConfig.PetStats = { Fortune = "money", Wisdom = "XP", Might = "damage", Haste = "attack speed", Tempo = "combat speed", Focus = "cooldown reduction", Swift = "movement speed" }
@@ -799,19 +1324,19 @@ GameConfig.PetStatOrder = { "Might", "Haste", "Focus", "Tempo", "Swift", "Fortun
 -- Rewards for logging in: one a day for 14 days, in order. A missed day costs nothing, the next one simply waits. After the last
 -- day it starts over with Again in the place of the hero of choice, which everyone gets once.
 --   Tickets: golden tickets. Each is one free roll for the hero picked on the selector banner, at the best tier, whatever
---     zone the player has reached. They are only given, never sold.
+--     zone the player has reached. They are only given, never sold: here and by bosses (BossTickets).
 --   Hero: a random companion of that rarity. Choice: the player picks one of these.
 GameConfig.Logins = {
 	Days = {
 		{ Kind = "Tickets", Amount = 5 },
 		{ Kind = "Gear", Id = "Weapon_Epic" },
-		{ Kind = "Artifact", Id = "Artifact_Necklace_Epic" },
+		{ Kind = "Outfit", Id = "Head_Kitty" },
 		{ Kind = "Tickets", Amount = 5 },
 		{ Kind = "Gear", Id = "Charm_Legendary" },
 		{ Kind = "Dust", Amount = 1500 },
 		{ Kind = "Hero", Rarity = "Legendary" },
 		{ Kind = "Tickets", Amount = 10 },
-		{ Kind = "Artifact", Id = "Artifact_Bracelet_Legendary" },
+		{ Kind = "Outfit", Id = "Back_Twilight" },
 		{ Kind = "Gear", Id = "Weapon_Legendary" },
 		{ Kind = "Essence", Amount = 2500 },
 		{ Kind = "Tickets", Amount = 10 },
@@ -824,13 +1349,14 @@ GameConfig.Logins = {
 -- AbilityRange is how far from the target enemies are considered for abilities. Chains can use all of it.
 -- Each companion picks its own enemy. One that could kill an enemy alone within SoloKillTime seconds goes for one that
 -- nobody else has taken; weaker ones gang up. Travel is how long a melee companion may take to leap to a new enemy.
+-- How far they look for enemies is an upgrade (see Upgrades).
 -- Companions join the fight once their player has walked WakeAfter studs.
-GameConfig.Combat = { WakeAfter = 8, AutoRange = 45, TargetRange = 70, AbilityRange = 70, Tick = 0.1, SoloKillTime = 3, Travel = 0.35, MaxDamageNumbers = 18 }
+GameConfig.Combat = { WakeAfter = 8, TargetRange = 70, AbilityRange = 70, Tick = 0.1, SoloKillTime = 3, Travel = 0.35, MaxDamageNumbers = 18 }
 
 -- When each kind of attack strikes, as shares of the swing. Its damage lands on the last strike.
 GameConfig.Strikes = {
 	Chop = { 0.1 }, Slam = { 0.1 }, Sweep = { 0.06, 0.46 }, Cleave = { 0.06, 0.46 }, Spear = { 0.06, 0.24, 0.4, 0.58 }, Cross = { 0.06, 0.46 }, Thrust = { 0.08, 0.28, 0.52 }, Serpent = { 0.5 },
-	Punch = { 0.08, 0.24, 0.5 }, Reap = { 0.06, 0.46 }, Sunblade = { 0.1 }, Stormcut = { 0.06, 0.46 }, Bloodfire = { 0.06, 0.46 }, Rend = { 0.06, 0.46 }, Lance = { 0.08, 0.28, 0.52 },
+	Punch = { 0.08, 0.24, 0.5 }, Reap = { 0.06, 0.46 }, Sunblade = { 0.1 }, Stormcut = { 0.06, 0.46 }, Bloodfire = { 0.06, 0.46 }, Snowcut = { 0.06, 0.46 }, Rimecleave = { 0.06, 0.46 }, Rend = { 0.06, 0.46 }, Lance = { 0.08, 0.28, 0.52 },
 	Jabs = { 0.06, 0.18, 0.3, 0.42, 0.56 },
 }
 GameConfig.RangedImpact = 0.4 -- ranged shots leave at the start of the attack and arrive about here
@@ -870,15 +1396,25 @@ GameConfig.Boss = {
 	Width = 12,
 }
 
+-- Golden tickets from a beaten boss: PerTier for each gacha tier its zone is in, so 1 in the first zones and 5 from the last
+-- tier on. That is for the first time a player beats it; from then on it gives Again, also after a rebirth.
+-- Everyone who did at least LeastShare of the damage gets them.
+GameConfig.BossTickets = { PerTier = 1, Again = 1, LeastShare = 0.05 }
+
+-- The Fortune from rebirths makes monsters pay more, and rolls cost more along with it. Each level is still worth PerLevel
+-- more rolls for the same work, as a share. Monsters further on take longer to beat, so prices there forgive some of it: the first
+-- PerZone levels of Fortune for every zone of this run raise no price.
+GameConfig.FortuneRolls = { PerLevel = 0.1, PerZone = 0.25 }
+
 -- A rebirth starts the run over (cash, player level, zones and companion levels) and pays coins for the furthest zone.
--- Companions, stars, gear, slots, the magnet pet and dust stay. Each run must open at least MinZones new zones.
+-- Companions, stars, gear, pets, everything from the Upgrades menu and dust stay. Each run must open at least MinZones new zones.
 -- A run with a head start begins with the money for StartRolls rolls there, and companions at StartLevel times the
 -- level of the monsters.
 GameConfig.Rebirth = { Zone = 10, MinZones = 5, Coins = 12, CoinGrowth = 1.17, StartRolls = 25, StartLevel = 0.75 }
 -- What the coins buy, for the whole account and for good. Factor multiplies once per level; Step adds.
 GameConfig.Perks = {
 	{ Id = "might", Name = "Might", Icon = "⚔️", Text = "companion damage", Factor = 1.25, Cost = 4, CostGrowth = 1.5 },
-	{ Id = "fortune", Name = "Fortune", Icon = "💰", Text = "money from monsters", Factor = 1.2, Cost = 3, CostGrowth = 1.5 },
+	{ Id = "fortune", Name = "Fortune", Icon = "💰", Text = "money from monsters, +10% gacha rolls", Factor = 1.2, Cost = 3, CostGrowth = 1.5 },
 	{ Id = "wisdom", Name = "Wisdom", Icon = "📘", Text = "XP from monsters", Factor = 1.2, Cost = 2, CostGrowth = 1.5 },
 	{ Id = "haste", Name = "Haste", Icon = "⚡", Text = "attack speed", Step = 0.03, Max = 15, Cost = 5, CostGrowth = 1.6 },
 	{ Id = "swift", Name = "Swift feet", Icon = "👟", Text = "walking speed", Step = 0.06, Max = 10, Cost = 2, CostGrowth = 1.5 },
@@ -951,6 +1487,16 @@ GameConfig.Combine = {
 GameConfig.TicketProducts = {
 	{ ProductId = 0, Tickets = 1 },
 	{ ProductId = 0, Tickets = 10 },
+}
+
+-- Robux products that grant dust, which can only be spent on outfit pieces, never on heroes or gear. Each pack is worth one piece
+-- of its rarity, so nobody has to buy more than they need. Create them in the Creator Dashboard and paste the ids here. Price is
+-- what the product should cost. While an id is 0 the shop says it is coming soon.
+GameConfig.DustProducts = {
+	{ ProductId = 0, Dust = 600, Price = 59, Text = "One Rare piece" },
+	{ ProductId = 0, Dust = 1800, Price = 149, Text = "One Epic piece" },
+	{ ProductId = 0, Dust = 5000, Price = 349, Text = "One Legendary piece" },
+	{ ProductId = 0, Dust = 12000, Price = 749, Text = "Two Legendary, one Epic and one Uncommon piece" },
 }
 
 -- While TestBuild is true, everyone who can join gets the dev tools, and the screen says "TEST BUILD". That is meant for

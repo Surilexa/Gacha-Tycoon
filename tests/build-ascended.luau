@@ -37,7 +37,7 @@ do
 	-- Proud: bright gold eyes under long lashes, coral lips and a storm mark on the brow.
 	face(f, {
 		skin = SKIN, shade = hex("e8bda6"), iris = hex("f0a91c"), brow = hex("c9b48c"), eye = { 0.34, 0.27, 0.3, 0, 8 }, lid = 0.16, lidColor = hex("e59a72"), lash = "wing",
-		brows = { 0.3, 0.05, 12, 0.07 }, nose = "small", mouth = "lips", mouthWidth = 0.2, lip = hex("d0524e"), lipLight = hex("ec8078"), chin = { 0.5, 0.1 },
+		brows = { 0.3, 0.05, 12, 0.07 }, nose = "small", mouth = "lips", mouthWidth = 0.2, lip = hex("d0524e"), lipLight = hex("ec8078"), chin = { 0.5, 0.1 }, soft = true,
 	})
 	f:add("Head", "Mark", 0.1, 0.24, 0.03, 0, 5.6, -0.57, BOLT, nil, "neon")
 	f:both("Head", "Head", "Mark", 0.15, 0.05, 0.03, 0.12, 5.64, -0.57, BOLT, { 0, 0, 34 }, "neon")
